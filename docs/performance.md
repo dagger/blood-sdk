@@ -65,7 +65,7 @@ From an engine with nothing cached to the first result (install, init, first cal
 
 ## One build at a time
 
-Up to v0.0.2, builds shared a module's store freely, which we had tested with two builds of the same source. With builds of different sources, such as two branches, or modules of two projects with the same name, Blood reports that its "source was superseded by a newer owner", or can't read the store. Of 24 builds, four at once, 17 failed. None gave another branch's result. Now each waits for the store, and none of 24 failed. `e2e/run.py` builds four branches at once.
+Up to v0.0.2, builds shared a module's store freely, which we had tested with two builds of the same source. With builds of different sources, such as two branches, or modules of two projects with the same name, Blood reports that its "source was superseded by a newer owner", or can't read the store. Of 24 builds, four at once, 17 failed. None gave another branch's result. Now each waits for the store, and none of 24 failed. Waiting is no slower: four builds take 7–8 s together, against 9 s when they broke each other's store and started over. `e2e/run.py` builds four branches at once.
 
 ## Trait methods with common names
 
