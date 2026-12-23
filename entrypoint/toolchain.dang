@@ -28,6 +28,24 @@ type BloodToolchain {
     ln -s /opt/blood/blood /usr/local/bin/blood
     """
 
+  # blood build on a store that outlives the container. The store holds results by
+  # the content they come from, and builds can share it at once. Blood tells
+  # which files changed by their times and inodes, which mean nothing from one
+  # container to the next: without that record it reads the files. It exits with
+  # 2 when it can't read the store, which a new one replaces.
+  let build: String! = """
+    #!/bin/sh
+    find .blood -name sources.stat -delete
+    blood build "$@"
+    status=$?
+    if [ $status = 2 ]; then
+      find .blood -mindepth 1 -delete
+      blood build "$@"
+      status=$?
+    fi
+    exit $status
+    """
+
   """
   A container with the toolchain. It takes no object as an argument, so what builds on it is one query. What it builds runs on any CPU of its architecture, since another machine than the one that built it can use the cached result.
   """
@@ -35,8 +53,41 @@ type BloodToolchain {
     Dagger.container
       .from(image)
       .withExec(["sh", "-c", install], disableDaggerInDagger: true)
+      .withNewFile("/usr/local/bin/build-on-store", build, permissions: 493)
       .withEnvVariable("BLOOD_CPU", "generic")
       .withEnvVariable("BLOOD_TOOLCHAIN", "local")
       .withWorkdir("/src")
+  }
+}
+
+"""
+Files of a directory, each keyed by its content. A module's source or a workspace is keyed as a whole, so an exec that mounts a part of it would run again for an edit anywhere in it.
+"""
+type BloodFiles {
+  pub source: Directory!
+  pub paths: [String!]!
+
+  """
+  The files themselves, asked for side by side.
+  """
+  let all: [{{path: String!, file: File!}}!]! {
+    let from = source
+    paths.map { path => BloodFile(source: from, path: path) }.{{ path, file }}
+  }
+
+  """
+  A container with the files in a directory, at their paths.
+  """
+  pub addTo(ctr: Container!, dir: String!): Container! {
+    all.reduce(ctr) { found, entry => found.withFile(dir + "/" + entry.path, entry.file) }
+  }
+}
+
+type BloodFile {
+  pub source: Directory!
+  pub path: String!
+
+  pub file: File! {
+    source.file(path).sync(keyByContent: true)
   }
 }

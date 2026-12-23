@@ -20,13 +20,13 @@ pub fn AcronymStyle.name(this: AcronymStyle) -> str {
 }
 impl Input for AcronymStyle { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for AcronymStyle {
-    fn decode(c: std.json.Cursor) -> AcronymStyle fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> AcronymStyle fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "UPPERCASE" { return .Uppercase }
         if name == "CAPITALIZED" { return .Capitalized }
         fail mismatch(c, "a member of AcronymStyle")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// A standardized address to load containers, directories, secrets, and other object types. Address format depends on the type, and is validated at type selection.
@@ -36,8 +36,8 @@ pub struct Address { pub query: Query }
 pub fn Address.load(id: str) -> Address { Address { query: Query.node(id, "Address") } }
 impl Input for Address { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Address {
-    fn decode(c: std.json.Cursor) -> Address fails { Error } { Address.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Address fails { Error } { Address.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -176,8 +176,8 @@ pub struct Agent { pub query: Query }
 pub fn Agent.load(id: str) -> Agent { Agent { query: Query.node(id, "Agent") } }
 impl Input for Agent { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Agent {
-    fn decode(c: std.json.Cursor) -> Agent fails { Error } { Agent.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Agent fails { Error } { Agent.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -414,8 +414,8 @@ pub struct AgentMessage { pub query: Query }
 pub fn AgentMessage.load(id: str) -> AgentMessage { AgentMessage { query: Query.node(id, "AgentMessage") } }
 impl Input for AgentMessage { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for AgentMessage {
-    fn decode(c: std.json.Cursor) -> AgentMessage fails { Error } { AgentMessage.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> AgentMessage fails { Error } { AgentMessage.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -485,14 +485,14 @@ pub fn AgentMessageDelivery.name(this: AgentMessageDelivery) -> str {
 }
 impl Input for AgentMessageDelivery { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for AgentMessageDelivery {
-    fn decode(c: std.json.Cursor) -> AgentMessageDelivery fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> AgentMessageDelivery fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "STARTED" { return .Started }
         if name == "STEERED" { return .Steered }
         if name == "QUEUED" { return .Queued }
         fail mismatch(c, "a member of AgentMessageDelivery")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// EXPERIMENTAL: Agent APIs are likely to change.
@@ -527,8 +527,8 @@ pub fn AgentState.name(this: AgentState) -> str {
 }
 impl Input for AgentState { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for AgentState {
-    fn decode(c: std.json.Cursor) -> AgentState fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> AgentState fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "IDLE" { return .Idle }
         if name == "RUNNING" { return .Running }
         if name == "WAITING_INPUT" { return .WaitingInput }
@@ -537,7 +537,7 @@ impl Wire for AgentState {
         if name == "FAILED" { return .Failed }
         fail mismatch(c, "a member of AgentState")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// One workspace value with a complete path and all required dimension keys. Reading metadata does not evaluate the value. Different addresses remain distinct even if they return the same object.
@@ -547,8 +547,8 @@ pub struct Artifact { pub query: Query }
 pub fn Artifact.load(id: str) -> Artifact { Artifact { query: Query.node(id, "Artifact") } }
 impl Input for Artifact { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Artifact {
-    fn decode(c: std.json.Cursor) -> Artifact fails { Error } { Artifact.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Artifact fails { Error } { Artifact.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -642,8 +642,8 @@ pub struct ArtifactDimension { pub query: Query }
 pub fn ArtifactDimension.load(id: str) -> ArtifactDimension { ArtifactDimension { query: Query.node(id, "ArtifactDimension") } }
 impl Input for ArtifactDimension { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for ArtifactDimension {
-    fn decode(c: std.json.Cursor) -> ArtifactDimension fails { Error } { ArtifactDimension.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> ArtifactDimension fails { Error } { ArtifactDimension.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -703,8 +703,8 @@ pub struct ArtifactDimensionKey { pub query: Query }
 pub fn ArtifactDimensionKey.load(id: str) -> ArtifactDimensionKey { ArtifactDimensionKey { query: Query.node(id, "ArtifactDimensionKey") } }
 impl Input for ArtifactDimensionKey { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for ArtifactDimensionKey {
-    fn decode(c: std.json.Cursor) -> ArtifactDimensionKey fails { Error } { ArtifactDimensionKey.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> ArtifactDimensionKey fails { Error } { ArtifactDimensionKey.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -741,15 +741,15 @@ pub fn ArtifactDimensionKind.name(this: ArtifactDimensionKind) -> str {
 }
 impl Input for ArtifactDimensionKind { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for ArtifactDimensionKind {
-    fn decode(c: std.json.Cursor) -> ArtifactDimensionKind fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> ArtifactDimensionKind fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "COLLECTION" { return .Collection }
         if name == "MODULE" { return .Module }
         if name == "TYPE" { return .Type }
         if name == "NAME" { return .Name }
         fail mismatch(c, "a member of ArtifactDimensionKind")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// Artifacts from the same field of a collection item or module.
@@ -759,8 +759,8 @@ pub struct ArtifactMatrix { pub query: Query }
 pub fn ArtifactMatrix.load(id: str) -> ArtifactMatrix { ArtifactMatrix { query: Query.node(id, "ArtifactMatrix") } }
 impl Input for ArtifactMatrix { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for ArtifactMatrix {
-    fn decode(c: std.json.Cursor) -> ArtifactMatrix fails { Error } { ArtifactMatrix.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> ArtifactMatrix fails { Error } { ArtifactMatrix.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -797,8 +797,8 @@ pub struct Artifacts { pub query: Query }
 pub fn Artifacts.load(id: str) -> Artifacts { Artifacts { query: Query.node(id, "Artifacts") } }
 impl Input for Artifacts { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Artifacts {
-    fn decode(c: std.json.Cursor) -> Artifacts fails { Error } { Artifacts.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Artifacts fails { Error } { Artifacts.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -1045,8 +1045,8 @@ pub struct Bytes { pub value: str }
 pub fn Bytes.of(value: str) -> Bytes { Bytes { value: value.clone() } }
 impl Input for Bytes { fn put(x: Self, mut out: Text) { out.push_json(x.value) } }
 impl Wire for Bytes {
-    fn decode(c: std.json.Cursor) -> Bytes fails { Error } { Bytes { value: Wire.decode<str>(c)? } }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.value) }
+    fn from_wire(c: std.json.Cursor) -> Bytes fails { Error } { Bytes { value: Wire.from_wire<str>(c)? } }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.value) }
 }
 
 /// Sharing mode of the cache volume.
@@ -1070,14 +1070,14 @@ pub fn CacheSharingMode.name(this: CacheSharingMode) -> str {
 }
 impl Input for CacheSharingMode { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for CacheSharingMode {
-    fn decode(c: std.json.Cursor) -> CacheSharingMode fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> CacheSharingMode fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "SHARED" { return .Shared }
         if name == "PRIVATE" { return .Private }
         if name == "LOCKED" { return .Locked }
         fail mismatch(c, "a member of CacheSharingMode")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// A directory whose contents persist across runs.
@@ -1087,8 +1087,8 @@ pub struct CacheVolume { pub query: Query }
 pub fn CacheVolume.load(id: str) -> CacheVolume { CacheVolume { query: Query.node(id, "CacheVolume") } }
 impl Input for CacheVolume { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for CacheVolume {
-    fn decode(c: std.json.Cursor) -> CacheVolume fails { Error } { CacheVolume.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> CacheVolume fails { Error } { CacheVolume.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -1124,8 +1124,8 @@ pub fn Casing.name(this: Casing) -> str {
 }
 impl Input for Casing { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for Casing {
-    fn decode(c: std.json.Cursor) -> Casing fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> Casing fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "PASCAL" { return .Pascal }
         if name == "CAMEL" { return .Camel }
         if name == "SNAKE" { return .Snake }
@@ -1134,7 +1134,7 @@ impl Wire for Casing {
         if name == "FLAT" { return .Flat }
         fail mismatch(c, "a member of Casing")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// A comparison between two directories representing changes that can be applied.
@@ -1144,8 +1144,8 @@ pub struct Changeset { pub query: Query }
 pub fn Changeset.load(id: str) -> Changeset { Changeset { query: Query.node(id, "Changeset") } }
 impl Input for Changeset { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Changeset {
-    fn decode(c: std.json.Cursor) -> Changeset fails { Error } { Changeset.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Changeset fails { Error } { Changeset.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 pub fn Changeset.as_exportable(this: Changeset) -> Exportable { Exportable { query: this.query.clone() } }
@@ -1306,8 +1306,8 @@ pub fn ChangesetMergeConflict.name(this: ChangesetMergeConflict) -> str {
 }
 impl Input for ChangesetMergeConflict { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for ChangesetMergeConflict {
-    fn decode(c: std.json.Cursor) -> ChangesetMergeConflict fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> ChangesetMergeConflict fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "FAIL_EARLY" { return .FailEarly }
         if name == "FAIL" { return .Fail }
         if name == "LEAVE_CONFLICT_MARKERS" { return .LeaveConflictMarkers }
@@ -1315,7 +1315,7 @@ impl Wire for ChangesetMergeConflict {
         if name == "PREFER_THEIRS" { return .PreferTheirs }
         fail mismatch(c, "a member of ChangesetMergeConflict")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// Strategy to use when merging multiple changesets with git octopus merge.
@@ -1336,13 +1336,13 @@ pub fn ChangesetsMergeConflict.name(this: ChangesetsMergeConflict) -> str {
 }
 impl Input for ChangesetsMergeConflict { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for ChangesetsMergeConflict {
-    fn decode(c: std.json.Cursor) -> ChangesetsMergeConflict fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> ChangesetsMergeConflict fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "FAIL_EARLY" { return .FailEarly }
         if name == "FAIL" { return .Fail }
         fail mismatch(c, "a member of ChangesetsMergeConflict")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// One deferred check. Reading pass, error, or sync runs it.
@@ -1352,8 +1352,8 @@ pub struct Check { pub query: Query }
 pub fn Check.load(id: str) -> Check { Check { query: Query.node(id, "Check") } }
 impl Input for Check { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Check {
-    fn decode(c: std.json.Cursor) -> Check fails { Error } { Check.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Check fails { Error } { Check.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -1396,8 +1396,8 @@ pub struct ClientFilesyncMirror { pub query: Query }
 pub fn ClientFilesyncMirror.load(id: str) -> ClientFilesyncMirror { ClientFilesyncMirror { query: Query.node(id, "ClientFilesyncMirror") } }
 impl Input for ClientFilesyncMirror { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for ClientFilesyncMirror {
-    fn decode(c: std.json.Cursor) -> ClientFilesyncMirror fails { Error } { ClientFilesyncMirror.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> ClientFilesyncMirror fails { Error } { ClientFilesyncMirror.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -1410,8 +1410,8 @@ pub struct Cloud { pub query: Query }
 pub fn Cloud.load(id: str) -> Cloud { Cloud { query: Query.node(id, "Cloud") } }
 impl Input for Cloud { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Cloud {
-    fn decode(c: std.json.Cursor) -> Cloud fails { Error } { Cloud.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Cloud fails { Error } { Cloud.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -1429,8 +1429,8 @@ pub struct CollectionDelta { pub query: Query }
 pub fn CollectionDelta.load(id: str) -> CollectionDelta { CollectionDelta { query: Query.node(id, "CollectionDelta") } }
 impl Input for CollectionDelta { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for CollectionDelta {
-    fn decode(c: std.json.Cursor) -> CollectionDelta fails { Error } { CollectionDelta.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> CollectionDelta fails { Error } { CollectionDelta.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -1454,8 +1454,8 @@ pub struct CollectionTypeDef { pub query: Query }
 pub fn CollectionTypeDef.load(id: str) -> CollectionTypeDef { CollectionTypeDef { query: Query.node(id, "CollectionTypeDef") } }
 impl Input for CollectionTypeDef { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for CollectionTypeDef {
-    fn decode(c: std.json.Cursor) -> CollectionTypeDef fails { Error } { CollectionTypeDef.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> CollectionTypeDef fails { Error } { CollectionTypeDef.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -1480,8 +1480,8 @@ pub struct Command { pub query: Query }
 pub fn Command.load(id: str) -> Command { Command { query: Query.node(id, "Command") } }
 impl Input for Command { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Command {
-    fn decode(c: std.json.Cursor) -> Command fails { Error } { Command.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Command fails { Error } { Command.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -1526,8 +1526,8 @@ pub struct Container { pub query: Query }
 pub fn Container.load(id: str) -> Container { Container { query: Query.node(id, "Container") } }
 impl Input for Container { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Container {
-    fn decode(c: std.json.Cursor) -> Container fails { Error } { Container.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Container fails { Error } { Container.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 pub fn Container.as_exportable(this: Container) -> Exportable { Exportable { query: this.query.clone() } }
@@ -3136,8 +3136,8 @@ pub struct ContainerRegistryAuthProvider { pub query: Query }
 pub fn ContainerRegistryAuthProvider.load(id: str) -> ContainerRegistryAuthProvider { ContainerRegistryAuthProvider { query: Query.node(id, "ContainerRegistryAuthProvider") } }
 impl Input for ContainerRegistryAuthProvider { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for ContainerRegistryAuthProvider {
-    fn decode(c: std.json.Cursor) -> ContainerRegistryAuthProvider fails { Error } { ContainerRegistryAuthProvider.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> ContainerRegistryAuthProvider fails { Error } { ContainerRegistryAuthProvider.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -3150,8 +3150,8 @@ pub struct CurrentModule { pub query: Query }
 pub fn CurrentModule.load(id: str) -> CurrentModule { CurrentModule { query: Query.node(id, "CurrentModule") } }
 impl Input for CurrentModule { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for CurrentModule {
-    fn decode(c: std.json.Cursor) -> CurrentModule fails { Error } { CurrentModule.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> CurrentModule fails { Error } { CurrentModule.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -3255,8 +3255,8 @@ pub struct DiffStat { pub query: Query }
 pub fn DiffStat.load(id: str) -> DiffStat { DiffStat { query: Query.node(id, "DiffStat") } }
 impl Input for DiffStat { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for DiffStat {
-    fn decode(c: std.json.Cursor) -> DiffStat fails { Error } { DiffStat.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> DiffStat fails { Error } { DiffStat.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -3316,15 +3316,15 @@ pub fn DiffStatKind.name(this: DiffStatKind) -> str {
 }
 impl Input for DiffStatKind { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for DiffStatKind {
-    fn decode(c: std.json.Cursor) -> DiffStatKind fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> DiffStatKind fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "ADDED" { return .Added }
         if name == "MODIFIED" { return .Modified }
         if name == "REMOVED" { return .Removed }
         if name == "RENAMED" { return .Renamed }
         fail mismatch(c, "a member of DiffStatKind")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// A directory.
@@ -3334,8 +3334,8 @@ pub struct Directory { pub query: Query }
 pub fn Directory.load(id: str) -> Directory { Directory { query: Query.node(id, "Directory") } }
 impl Input for Directory { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Directory {
-    fn decode(c: std.json.Cursor) -> Directory fails { Error } { Directory.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Directory fails { Error } { Directory.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 pub fn Directory.as_exportable(this: Directory) -> Exportable { Exportable { query: this.query.clone() } }
@@ -3893,8 +3893,8 @@ pub struct EngineObject { pub query: Query }
 pub fn EngineObject.load(id: str) -> EngineObject { EngineObject { query: Query.node(id, "Engine") } }
 impl Input for EngineObject { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for EngineObject {
-    fn decode(c: std.json.Cursor) -> EngineObject fails { Error } { EngineObject.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> EngineObject fails { Error } { EngineObject.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -3925,8 +3925,8 @@ pub struct EngineCache { pub query: Query }
 pub fn EngineCache.load(id: str) -> EngineCache { EngineCache { query: Query.node(id, "EngineCache") } }
 impl Input for EngineCache { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for EngineCache {
-    fn decode(c: std.json.Cursor) -> EngineCache fails { Error } { EngineCache.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> EngineCache fails { Error } { EngineCache.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -4005,8 +4005,8 @@ pub struct EngineCacheEntry { pub query: Query }
 pub fn EngineCacheEntry.load(id: str) -> EngineCacheEntry { EngineCacheEntry { query: Query.node(id, "EngineCacheEntry") } }
 impl Input for EngineCacheEntry { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for EngineCacheEntry {
-    fn decode(c: std.json.Cursor) -> EngineCacheEntry fails { Error } { EngineCacheEntry.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> EngineCacheEntry fails { Error } { EngineCacheEntry.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -4067,8 +4067,8 @@ pub struct EngineCacheEntrySet { pub query: Query }
 pub fn EngineCacheEntrySet.load(id: str) -> EngineCacheEntrySet { EngineCacheEntrySet { query: Query.node(id, "EngineCacheEntrySet") } }
 impl Input for EngineCacheEntrySet { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for EngineCacheEntrySet {
-    fn decode(c: std.json.Cursor) -> EngineCacheEntrySet fails { Error } { EngineCacheEntrySet.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> EngineCacheEntrySet fails { Error } { EngineCacheEntrySet.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -4101,8 +4101,8 @@ pub struct EnumTypeDef { pub query: Query }
 pub fn EnumTypeDef.load(id: str) -> EnumTypeDef { EnumTypeDef { query: Query.node(id, "EnumTypeDef") } }
 impl Input for EnumTypeDef { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for EnumTypeDef {
-    fn decode(c: std.json.Cursor) -> EnumTypeDef fails { Error } { EnumTypeDef.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> EnumTypeDef fails { Error } { EnumTypeDef.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -4157,8 +4157,8 @@ pub struct EnumValueTypeDef { pub query: Query }
 pub fn EnumValueTypeDef.load(id: str) -> EnumValueTypeDef { EnumValueTypeDef { query: Query.node(id, "EnumValueTypeDef") } }
 impl Input for EnumValueTypeDef { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for EnumValueTypeDef {
-    fn decode(c: std.json.Cursor) -> EnumValueTypeDef fails { Error } { EnumValueTypeDef.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> EnumValueTypeDef fails { Error } { EnumValueTypeDef.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -4201,8 +4201,8 @@ pub struct EnvFile { pub query: Query }
 pub fn EnvFile.load(id: str) -> EnvFile { EnvFile { query: Query.node(id, "EnvFile") } }
 impl Input for EnvFile { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for EnvFile {
-    fn decode(c: std.json.Cursor) -> EnvFile fails { Error } { EnvFile.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> EnvFile fails { Error } { EnvFile.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -4288,8 +4288,8 @@ pub struct EnvVariable { pub query: Query }
 pub fn EnvVariable.load(id: str) -> EnvVariable { EnvVariable { query: Query.node(id, "EnvVariable") } }
 impl Input for EnvVariable { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for EnvVariable {
-    fn decode(c: std.json.Cursor) -> EnvVariable fails { Error } { EnvVariable.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> EnvVariable fails { Error } { EnvVariable.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -4313,8 +4313,8 @@ pub struct ErrorObject { pub query: Query }
 pub fn ErrorObject.load(id: str) -> ErrorObject { ErrorObject { query: Query.node(id, "Error") } }
 impl Input for ErrorObject { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for ErrorObject {
-    fn decode(c: std.json.Cursor) -> ErrorObject fails { Error } { ErrorObject.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> ErrorObject fails { Error } { ErrorObject.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -4351,8 +4351,8 @@ pub struct ErrorValue { pub query: Query }
 pub fn ErrorValue.load(id: str) -> ErrorValue { ErrorValue { query: Query.node(id, "ErrorValue") } }
 impl Input for ErrorValue { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for ErrorValue {
-    fn decode(c: std.json.Cursor) -> ErrorValue fails { Error } { ErrorValue.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> ErrorValue fails { Error } { ErrorValue.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -4391,14 +4391,14 @@ pub fn ExistsType.name(this: ExistsType) -> str {
 }
 impl Input for ExistsType { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for ExistsType {
-    fn decode(c: std.json.Cursor) -> ExistsType fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> ExistsType fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "REGULAR_TYPE" { return .RegularType }
         if name == "DIRECTORY_TYPE" { return .DirectoryType }
         if name == "SYMLINK_TYPE" { return .SymlinkType }
         fail mismatch(c, "a member of ExistsType")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// A function that can modify a conversation.
@@ -4408,8 +4408,8 @@ pub struct Expertise { pub query: Query }
 pub fn Expertise.load(id: str) -> Expertise { Expertise { query: Query.node(id, "Expertise") } }
 impl Input for Expertise { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Expertise {
-    fn decode(c: std.json.Cursor) -> Expertise fails { Error } { Expertise.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Expertise fails { Error } { Expertise.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -4454,8 +4454,8 @@ pub struct Exportable { pub query: Query }
 pub fn Exportable.load(id: str) -> Exportable { Exportable { query: Query.node(id, "Exportable") } }
 impl Input for Exportable { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Exportable {
-    fn decode(c: std.json.Cursor) -> Exportable fails { Error } { Exportable.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Exportable fails { Error } { Exportable.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -4476,8 +4476,8 @@ pub struct FieldTypeDef { pub query: Query }
 pub fn FieldTypeDef.load(id: str) -> FieldTypeDef { FieldTypeDef { query: Query.node(id, "FieldTypeDef") } }
 impl Input for FieldTypeDef { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for FieldTypeDef {
-    fn decode(c: std.json.Cursor) -> FieldTypeDef fails { Error } { FieldTypeDef.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> FieldTypeDef fails { Error } { FieldTypeDef.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -4520,8 +4520,8 @@ pub struct File { pub query: Query }
 pub fn File.load(id: str) -> File { File { query: Query.node(id, "File") } }
 impl Input for File { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for File {
-    fn decode(c: std.json.Cursor) -> File fails { Error } { File.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> File fails { Error } { File.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 pub fn File.as_exportable(this: File) -> Exportable { Exportable { query: this.query.clone() } }
@@ -4780,15 +4780,15 @@ pub fn FileType.name(this: FileType) -> str {
 }
 impl Input for FileType { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for FileType {
-    fn decode(c: std.json.Cursor) -> FileType fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> FileType fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "UNKNOWN" { return .Unknown }
         if name == "REGULAR" { return .Regular }
         if name == "DIRECTORY" { return .Directory }
         if name == "SYMLINK" { return .Symlink }
         fail mismatch(c, "a member of FileType")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// How a binding can forward a service endpoint. Each level permits less forwarding than the level before it.
@@ -4821,15 +4821,15 @@ pub fn ForwardLevel.name(this: ForwardLevel) -> str {
 }
 impl Input for ForwardLevel { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for ForwardLevel {
-    fn decode(c: std.json.Cursor) -> ForwardLevel fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> ForwardLevel fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "ANY_PROTOCOL" { return .AnyProtocol }
         if name == "TCP_ANY_PORT" { return .TcpAnyPort }
         if name == "TCP_SAME_PORT" { return .TcpSamePort }
         if name == "IP" { return .Ip }
         fail mismatch(c, "a member of ForwardLevel")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// Function represents a resolver provided by a Module.
@@ -4841,8 +4841,8 @@ pub struct Function { pub query: Query }
 pub fn Function.load(id: str) -> Function { Function { query: Query.node(id, "Function") } }
 impl Input for Function { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Function {
-    fn decode(c: std.json.Cursor) -> Function fails { Error } { Function.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Function fails { Error } { Function.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -5004,8 +5004,8 @@ pub struct FunctionArg { pub query: Query }
 pub fn FunctionArg.load(id: str) -> FunctionArg { FunctionArg { query: Query.node(id, "FunctionArg") } }
 impl Input for FunctionArg { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for FunctionArg {
-    fn decode(c: std.json.Cursor) -> FunctionArg fails { Error } { FunctionArg.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> FunctionArg fails { Error } { FunctionArg.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -5083,14 +5083,14 @@ pub fn FunctionCachePolicy.name(this: FunctionCachePolicy) -> str {
 }
 impl Input for FunctionCachePolicy { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for FunctionCachePolicy {
-    fn decode(c: std.json.Cursor) -> FunctionCachePolicy fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> FunctionCachePolicy fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "DEFAULT" { return .Default }
         if name == "PER_SESSION" { return .PerSession }
         if name == "NEVER" { return .Never }
         fail mismatch(c, "a member of FunctionCachePolicy")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// An active function call.
@@ -5100,8 +5100,8 @@ pub struct FunctionCall { pub query: Query }
 pub fn FunctionCall.load(id: str) -> FunctionCall { FunctionCall { query: Query.node(id, "FunctionCall") } }
 impl Input for FunctionCall { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for FunctionCall {
-    fn decode(c: std.json.Cursor) -> FunctionCall fails { Error } { FunctionCall.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> FunctionCall fails { Error } { FunctionCall.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -5158,8 +5158,8 @@ pub struct FunctionCallArgValue { pub query: Query }
 pub fn FunctionCallArgValue.load(id: str) -> FunctionCallArgValue { FunctionCallArgValue { query: Query.node(id, "FunctionCallArgValue") } }
 impl Input for FunctionCallArgValue { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for FunctionCallArgValue {
-    fn decode(c: std.json.Cursor) -> FunctionCallArgValue fails { Error } { FunctionCallArgValue.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> FunctionCallArgValue fails { Error } { FunctionCallArgValue.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -5184,8 +5184,8 @@ pub struct GeneratedCode { pub query: Query }
 pub fn GeneratedCode.load(id: str) -> GeneratedCode { GeneratedCode { query: Query.node(id, "GeneratedCode") } }
 impl Input for GeneratedCode { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for GeneratedCode {
-    fn decode(c: std.json.Cursor) -> GeneratedCode fails { Error } { GeneratedCode.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> GeneratedCode fails { Error } { GeneratedCode.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -5230,8 +5230,8 @@ pub struct Generator { pub query: Query }
 pub fn Generator.load(id: str) -> Generator { Generator { query: Query.node(id, "Generator") } }
 impl Input for Generator { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Generator {
-    fn decode(c: std.json.Cursor) -> Generator fails { Error } { Generator.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Generator fails { Error } { Generator.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -5264,8 +5264,8 @@ pub struct GitBundle { pub query: Query }
 pub fn GitBundle.load(id: str) -> GitBundle { GitBundle { query: Query.node(id, "GitBundle") } }
 impl Input for GitBundle { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for GitBundle {
-    fn decode(c: std.json.Cursor) -> GitBundle fails { Error } { GitBundle.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> GitBundle fails { Error } { GitBundle.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -5316,8 +5316,8 @@ pub struct GitBundleRef { pub query: Query }
 pub fn GitBundleRef.load(id: str) -> GitBundleRef { GitBundleRef { query: Query.node(id, "GitBundleRef") } }
 impl Input for GitBundleRef { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for GitBundleRef {
-    fn decode(c: std.json.Cursor) -> GitBundleRef fails { Error } { GitBundleRef.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> GitBundleRef fails { Error } { GitBundleRef.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -5342,8 +5342,8 @@ pub struct GitCommit { pub query: Query }
 pub fn GitCommit.load(id: str) -> GitCommit { GitCommit { query: Query.node(id, "GitCommit") } }
 impl Input for GitCommit { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for GitCommit {
-    fn decode(c: std.json.Cursor) -> GitCommit fails { Error } { GitCommit.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> GitCommit fails { Error } { GitCommit.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -5492,8 +5492,8 @@ pub struct GitHTTPAuthProvider { pub query: Query }
 pub fn GitHTTPAuthProvider.load(id: str) -> GitHTTPAuthProvider { GitHTTPAuthProvider { query: Query.node(id, "GitHTTPAuthProvider") } }
 impl Input for GitHTTPAuthProvider { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for GitHTTPAuthProvider {
-    fn decode(c: std.json.Cursor) -> GitHTTPAuthProvider fails { Error } { GitHTTPAuthProvider.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> GitHTTPAuthProvider fails { Error } { GitHTTPAuthProvider.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -5523,15 +5523,15 @@ pub fn GitPushDisposition.name(this: GitPushDisposition) -> str {
 }
 impl Input for GitPushDisposition { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for GitPushDisposition {
-    fn decode(c: std.json.Cursor) -> GitPushDisposition fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> GitPushDisposition fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "CREATED" { return .Created }
         if name == "FAST_FORWARD" { return .FastForward }
         if name == "FORCED" { return .Forced }
         if name == "UP_TO_DATE" { return .UpToDate }
         fail mismatch(c, "a member of GitPushDisposition")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// A receipt for a completed Git push. Reading or replaying the receipt does not push again.
@@ -5541,8 +5541,8 @@ pub struct GitPushResult { pub query: Query }
 pub fn GitPushResult.load(id: str) -> GitPushResult { GitPushResult { query: Query.node(id, "GitPushResult") } }
 impl Input for GitPushResult { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for GitPushResult {
-    fn decode(c: std.json.Cursor) -> GitPushResult fails { Error } { GitPushResult.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> GitPushResult fails { Error } { GitPushResult.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -5579,8 +5579,8 @@ pub struct GitRef { pub query: Query }
 pub fn GitRef.load(id: str) -> GitRef { GitRef { query: Query.node(id, "GitRef") } }
 impl Input for GitRef { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for GitRef {
-    fn decode(c: std.json.Cursor) -> GitRef fails { Error } { GitRef.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> GitRef fails { Error } { GitRef.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -5770,8 +5770,8 @@ pub struct GitRemote { pub query: Query }
 pub fn GitRemote.load(id: str) -> GitRemote { GitRemote { query: Query.node(id, "GitRemote") } }
 impl Input for GitRemote { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for GitRemote {
-    fn decode(c: std.json.Cursor) -> GitRemote fails { Error } { GitRemote.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> GitRemote fails { Error } { GitRemote.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -5798,8 +5798,8 @@ pub struct GitRepository { pub query: Query }
 pub fn GitRepository.load(id: str) -> GitRepository { GitRepository { query: Query.node(id, "GitRepository") } }
 impl Input for GitRepository { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for GitRepository {
-    fn decode(c: std.json.Cursor) -> GitRepository fails { Error } { GitRepository.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> GitRepository fails { Error } { GitRepository.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -6041,8 +6041,8 @@ pub struct HTTPState { pub query: Query }
 pub fn HTTPState.load(id: str) -> HTTPState { HTTPState { query: Query.node(id, "HTTPState") } }
 impl Input for HTTPState { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for HTTPState {
-    fn decode(c: std.json.Cursor) -> HTTPState fails { Error } { HTTPState.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> HTTPState fails { Error } { HTTPState.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -6055,8 +6055,8 @@ pub struct HealthcheckConfig { pub query: Query }
 pub fn HealthcheckConfig.load(id: str) -> HealthcheckConfig { HealthcheckConfig { query: Query.node(id, "HealthcheckConfig") } }
 impl Input for HealthcheckConfig { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for HealthcheckConfig {
-    fn decode(c: std.json.Cursor) -> HealthcheckConfig fails { Error } { HealthcheckConfig.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> HealthcheckConfig fails { Error } { HealthcheckConfig.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -6111,8 +6111,8 @@ pub struct Host { pub query: Query }
 pub fn Host.load(id: str) -> Host { Host { query: Query.node(id, "Host") } }
 impl Input for Host { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Host {
-    fn decode(c: std.json.Cursor) -> Host fails { Error } { Host.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Host fails { Error } { Host.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -6233,8 +6233,8 @@ pub struct HostTunnel { pub query: Query }
 pub fn HostTunnel.load(id: str) -> HostTunnel { HostTunnel { query: Query.node(id, "HostTunnel") } }
 impl Input for HostTunnel { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for HostTunnel {
-    fn decode(c: std.json.Cursor) -> HostTunnel fails { Error } { HostTunnel.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> HostTunnel fails { Error } { HostTunnel.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -6268,8 +6268,8 @@ pub struct Identifier { pub query: Query }
 pub fn Identifier.load(id: str) -> Identifier { Identifier { query: Query.node(id, "Identifier") } }
 impl Input for Identifier { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Identifier {
-    fn decode(c: std.json.Cursor) -> Identifier fails { Error } { Identifier.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Identifier fails { Error } { Identifier.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -6311,8 +6311,8 @@ pub struct IdentifierWord { pub query: Query }
 pub fn IdentifierWord.load(id: str) -> IdentifierWord { IdentifierWord { query: Query.node(id, "IdentifierWord") } }
 impl Input for IdentifierWord { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for IdentifierWord {
-    fn decode(c: std.json.Cursor) -> IdentifierWord fails { Error } { IdentifierWord.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> IdentifierWord fails { Error } { IdentifierWord.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -6363,14 +6363,14 @@ pub fn IdentifierWordKind.name(this: IdentifierWordKind) -> str {
 }
 impl Input for IdentifierWordKind { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for IdentifierWordKind {
-    fn decode(c: std.json.Cursor) -> IdentifierWordKind fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> IdentifierWordKind fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "WORD" { return .Word }
         if name == "ACRONYM" { return .Acronym }
         if name == "TERM" { return .Term }
         fail mismatch(c, "a member of IdentifierWordKind")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// Compression algorithm to use for image layers.
@@ -6393,15 +6393,15 @@ pub fn ImageLayerCompression.name(this: ImageLayerCompression) -> str {
 }
 impl Input for ImageLayerCompression { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for ImageLayerCompression {
-    fn decode(c: std.json.Cursor) -> ImageLayerCompression fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> ImageLayerCompression fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "GZIP" { return .Gzip }
         if name == "ZSTD" { return .Zstd }
         if name == "ESTARGZ" { return .Estargz }
         if name == "UNCOMPRESSED" { return .Uncompressed }
         fail mismatch(c, "a member of ImageLayerCompression")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// Mediatypes to use in published or exported image metadata.
@@ -6420,13 +6420,13 @@ pub fn ImageMediaTypes.name(this: ImageMediaTypes) -> str {
 }
 impl Input for ImageMediaTypes { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for ImageMediaTypes {
-    fn decode(c: std.json.Cursor) -> ImageMediaTypes fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> ImageMediaTypes fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "OCI" { return .Oci }
         if name == "DOCKER" { return .Docker }
         fail mismatch(c, "a member of ImageMediaTypes")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// A graphql input type, which is essentially just a group of named args.
@@ -6439,8 +6439,8 @@ pub struct InputTypeDef { pub query: Query }
 pub fn InputTypeDef.load(id: str) -> InputTypeDef { InputTypeDef { query: Query.node(id, "InputTypeDef") } }
 impl Input for InputTypeDef { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for InputTypeDef {
-    fn decode(c: std.json.Cursor) -> InputTypeDef fails { Error } { InputTypeDef.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> InputTypeDef fails { Error } { InputTypeDef.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -6467,8 +6467,8 @@ pub struct InterfaceTypeDef { pub query: Query }
 pub fn InterfaceTypeDef.load(id: str) -> InterfaceTypeDef { InterfaceTypeDef { query: Query.node(id, "InterfaceTypeDef") } }
 impl Input for InterfaceTypeDef { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for InterfaceTypeDef {
-    fn decode(c: std.json.Cursor) -> InterfaceTypeDef fails { Error } { InterfaceTypeDef.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> InterfaceTypeDef fails { Error } { InterfaceTypeDef.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -6513,8 +6513,8 @@ pub struct JSON { pub value: str }
 pub fn JSON.of(value: str) -> JSON { JSON { value: value.clone() } }
 impl Input for JSON { fn put(x: Self, mut out: Text) { out.push_json(x.value) } }
 impl Wire for JSON {
-    fn decode(c: std.json.Cursor) -> JSON fails { Error } { JSON { value: Wire.decode<str>(c)? } }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.value) }
+    fn from_wire(c: std.json.Cursor) -> JSON fails { Error } { JSON { value: Wire.from_wire<str>(c)? } }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.value) }
 }
 
 pub struct JSONValue { pub query: Query }
@@ -6523,8 +6523,8 @@ pub struct JSONValue { pub query: Query }
 pub fn JSONValue.load(id: str) -> JSONValue { JSONValue { query: Query.node(id, "JSONValue") } }
 impl Input for JSONValue { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for JSONValue {
-    fn decode(c: std.json.Cursor) -> JSONValue fails { Error } { JSONValue.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> JSONValue fails { Error } { JSONValue.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -6640,8 +6640,8 @@ pub struct LLM { pub query: Query }
 pub fn LLM.load(id: str) -> LLM { LLM { query: Query.node(id, "LLM") } }
 impl Input for LLM { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for LLM {
-    fn decode(c: std.json.Cursor) -> LLM fails { Error } { LLM.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> LLM fails { Error } { LLM.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 pub fn LLM.as_syncer(this: LLM) -> Syncer { Syncer { query: this.query.clone() } }
@@ -7066,8 +7066,8 @@ pub struct LLMContent { pub query: Query }
 pub fn LLMContent.load(id: str) -> LLMContent { LLMContent { query: Query.node(id, "LLMContent") } }
 impl Input for LLMContent { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for LLMContent {
-    fn decode(c: std.json.Cursor) -> LLMContent fails { Error } { LLMContent.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> LLMContent fails { Error } { LLMContent.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -7125,8 +7125,8 @@ pub struct LLMContentBlock { pub query: Query }
 pub fn LLMContentBlock.load(id: str) -> LLMContentBlock { LLMContentBlock { query: Query.node(id, "LLMContentBlock") } }
 impl Input for LLMContentBlock { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for LLMContentBlock {
-    fn decode(c: std.json.Cursor) -> LLMContentBlock fails { Error } { LLMContentBlock.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> LLMContentBlock fails { Error } { LLMContentBlock.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -7312,8 +7312,8 @@ pub fn LLMContentBlockKind.name(this: LLMContentBlockKind) -> str {
 }
 impl Input for LLMContentBlockKind { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for LLMContentBlockKind {
-    fn decode(c: std.json.Cursor) -> LLMContentBlockKind fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> LLMContentBlockKind fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "TEXT" { return .Text }
         if name == "THINKING" { return .Thinking }
         if name == "TOOL_CALL" { return .ToolCall }
@@ -7323,7 +7323,7 @@ impl Wire for LLMContentBlockKind {
         if name == "DOCUMENT" { return .Document }
         fail mismatch(c, "a member of LLMContentBlockKind")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// A single message in an LLM conversation.
@@ -7333,8 +7333,8 @@ pub struct LLMMessage { pub query: Query }
 pub fn LLMMessage.load(id: str) -> LLMMessage { LLMMessage { query: Query.node(id, "LLMMessage") } }
 impl Input for LLMMessage { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for LLMMessage {
-    fn decode(c: std.json.Cursor) -> LLMMessage fails { Error } { LLMMessage.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> LLMMessage fails { Error } { LLMMessage.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -7377,8 +7377,8 @@ pub struct LLMMessageOrigin { pub query: Query }
 pub fn LLMMessageOrigin.load(id: str) -> LLMMessageOrigin { LLMMessageOrigin { query: Query.node(id, "LLMMessageOrigin") } }
 impl Input for LLMMessageOrigin { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for LLMMessageOrigin {
-    fn decode(c: std.json.Cursor) -> LLMMessageOrigin fails { Error } { LLMMessageOrigin.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> LLMMessageOrigin fails { Error } { LLMMessageOrigin.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -7469,14 +7469,14 @@ pub fn LLMMessageOriginKind.name(this: LLMMessageOriginKind) -> str {
 }
 impl Input for LLMMessageOriginKind { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for LLMMessageOriginKind {
-    fn decode(c: std.json.Cursor) -> LLMMessageOriginKind fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> LLMMessageOriginKind fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "USER" { return .User }
         if name == "AGENT" { return .Agent }
         if name == "EVENT" { return .Event }
         fail mismatch(c, "a member of LLMMessageOriginKind")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// The role that generated a message.
@@ -7500,14 +7500,14 @@ pub fn LLMMessageRole.name(this: LLMMessageRole) -> str {
 }
 impl Input for LLMMessageRole { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for LLMMessageRole {
-    fn decode(c: std.json.Cursor) -> LLMMessageRole fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> LLMMessageRole fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "USER" { return .User }
         if name == "ASSISTANT" { return .Assistant }
         if name == "SYSTEM" { return .System }
         fail mismatch(c, "a member of LLMMessageRole")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// A skill available to a model: task-specific guidance discovered with ListSkills and read with ReadSkill.
@@ -7517,8 +7517,8 @@ pub struct LLMSkill { pub query: Query }
 pub fn LLMSkill.load(id: str) -> LLMSkill { LLMSkill { query: Query.node(id, "LLMSkill") } }
 impl Input for LLMSkill { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for LLMSkill {
-    fn decode(c: std.json.Cursor) -> LLMSkill fails { Error } { LLMSkill.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> LLMSkill fails { Error } { LLMSkill.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -7543,8 +7543,8 @@ pub struct LLMTokenUsage { pub query: Query }
 pub fn LLMTokenUsage.load(id: str) -> LLMTokenUsage { LLMTokenUsage { query: Query.node(id, "LLMTokenUsage") } }
 impl Input for LLMTokenUsage { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for LLMTokenUsage {
-    fn decode(c: std.json.Cursor) -> LLMTokenUsage fails { Error } { LLMTokenUsage.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> LLMTokenUsage fails { Error } { LLMTokenUsage.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -7587,8 +7587,8 @@ pub struct Label { pub query: Query }
 pub fn Label.load(id: str) -> Label { Label { query: Query.node(id, "Label") } }
 impl Input for Label { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Label {
-    fn decode(c: std.json.Cursor) -> Label fails { Error } { Label.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Label fails { Error } { Label.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -7613,8 +7613,8 @@ pub struct ListTypeDef { pub query: Query }
 pub fn ListTypeDef.load(id: str) -> ListTypeDef { ListTypeDef { query: Query.node(id, "ListTypeDef") } }
 impl Input for ListTypeDef { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for ListTypeDef {
-    fn decode(c: std.json.Cursor) -> ListTypeDef fails { Error } { ListTypeDef.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> ListTypeDef fails { Error } { ListTypeDef.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -7633,8 +7633,8 @@ pub struct Module { pub query: Query }
 pub fn Module.load(id: str) -> Module { Module { query: Query.node(id, "Module") } }
 impl Input for Module { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Module {
-    fn decode(c: std.json.Cursor) -> Module fails { Error } { Module.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Module fails { Error } { Module.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 pub fn Module.as_syncer(this: Module) -> Syncer { Syncer { query: this.query.clone() } }
@@ -7795,8 +7795,8 @@ pub struct ModuleConfigClient { pub query: Query }
 pub fn ModuleConfigClient.load(id: str) -> ModuleConfigClient { ModuleConfigClient { query: Query.node(id, "ModuleConfigClient") } }
 impl Input for ModuleConfigClient { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for ModuleConfigClient {
-    fn decode(c: std.json.Cursor) -> ModuleConfigClient fails { Error } { ModuleConfigClient.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> ModuleConfigClient fails { Error } { ModuleConfigClient.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -7823,8 +7823,8 @@ pub struct ModuleNaming { pub query: Query }
 pub fn ModuleNaming.load(id: str) -> ModuleNaming { ModuleNaming { query: Query.node(id, "ModuleNaming") } }
 impl Input for ModuleNaming { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for ModuleNaming {
-    fn decode(c: std.json.Cursor) -> ModuleNaming fails { Error } { ModuleNaming.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> ModuleNaming fails { Error } { ModuleNaming.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -7907,8 +7907,8 @@ pub struct ModuleSource { pub query: Query }
 pub fn ModuleSource.load(id: str) -> ModuleSource { ModuleSource { query: Query.node(id, "ModuleSource") } }
 impl Input for ModuleSource { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for ModuleSource {
-    fn decode(c: std.json.Cursor) -> ModuleSource fails { Error } { ModuleSource.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> ModuleSource fails { Error } { ModuleSource.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 pub fn ModuleSource.as_syncer(this: ModuleSource) -> Syncer { Syncer { query: this.query.clone() } }
@@ -8362,12 +8362,12 @@ pub fn ModuleSourceExperimentalFeature.name(this: ModuleSourceExperimentalFeatur
 }
 impl Input for ModuleSourceExperimentalFeature { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for ModuleSourceExperimentalFeature {
-    fn decode(c: std.json.Cursor) -> ModuleSourceExperimentalFeature fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> ModuleSourceExperimentalFeature fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "SELF_CALLS" { return .SelfCalls }
         fail mismatch(c, "a member of ModuleSourceExperimentalFeature")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// The kind of module source.
@@ -8388,14 +8388,14 @@ pub fn ModuleSourceKind.name(this: ModuleSourceKind) -> str {
 }
 impl Input for ModuleSourceKind { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for ModuleSourceKind {
-    fn decode(c: std.json.Cursor) -> ModuleSourceKind fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> ModuleSourceKind fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "LOCAL_SOURCE" { return .LocalSource }
         if name == "GIT_SOURCE" { return .GitSource }
         if name == "DIR_SOURCE" { return .DirSource }
         fail mismatch(c, "a member of ModuleSourceKind")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// The engine's identifier naming rules at an engine version.
@@ -8405,8 +8405,8 @@ pub struct Naming { pub query: Query }
 pub fn Naming.load(id: str) -> Naming { Naming { query: Query.node(id, "Naming") } }
 impl Input for Naming { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Naming {
-    fn decode(c: std.json.Cursor) -> Naming fails { Error } { Naming.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Naming fails { Error } { Naming.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -8476,8 +8476,8 @@ pub struct NamingTerm { pub query: Query }
 pub fn NamingTerm.load(id: str) -> NamingTerm { NamingTerm { query: Query.node(id, "NamingTerm") } }
 impl Input for NamingTerm { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for NamingTerm {
-    fn decode(c: std.json.Cursor) -> NamingTerm fails { Error } { NamingTerm.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> NamingTerm fails { Error } { NamingTerm.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -8511,13 +8511,13 @@ pub fn NetworkProtocol.name(this: NetworkProtocol) -> str {
 }
 impl Input for NetworkProtocol { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for NetworkProtocol {
-    fn decode(c: std.json.Cursor) -> NetworkProtocol fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> NetworkProtocol fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "TCP" { return .Tcp }
         if name == "UDP" { return .Udp }
         fail mismatch(c, "a member of NetworkProtocol")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// An object with a globally unique ID.
@@ -8527,8 +8527,8 @@ pub struct Node { pub query: Query }
 pub fn Node.load(id: str) -> Node { Node { query: Query.node(id, "Node") } }
 impl Input for Node { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Node {
-    fn decode(c: std.json.Cursor) -> Node fails { Error } { Node.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Node fails { Error } { Node.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -8541,8 +8541,8 @@ pub struct ObjectTypeDef { pub query: Query }
 pub fn ObjectTypeDef.load(id: str) -> ObjectTypeDef { ObjectTypeDef { query: Query.node(id, "ObjectTypeDef") } }
 impl Input for ObjectTypeDef { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for ObjectTypeDef {
-    fn decode(c: std.json.Cursor) -> ObjectTypeDef fails { Error } { ObjectTypeDef.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> ObjectTypeDef fails { Error } { ObjectTypeDef.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -8618,13 +8618,13 @@ pub fn PatchConflict.name(this: PatchConflict) -> str {
 }
 impl Input for PatchConflict { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for PatchConflict {
-    fn decode(c: std.json.Cursor) -> PatchConflict fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> PatchConflict fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "FAIL" { return .Fail }
         if name == "LEAVE_CONFLICT_MARKERS" { return .LeaveConflictMarkers }
         fail mismatch(c, "a member of PatchConflict")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// Key value object that represents a pipeline label.
@@ -8656,8 +8656,8 @@ pub struct Platform { pub value: str }
 pub fn Platform.of(value: str) -> Platform { Platform { value: value.clone() } }
 impl Input for Platform { fn put(x: Self, mut out: Text) { out.push_json(x.value) } }
 impl Wire for Platform {
-    fn decode(c: std.json.Cursor) -> Platform fails { Error } { Platform { value: Wire.decode<str>(c)? } }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.value) }
+    fn from_wire(c: std.json.Cursor) -> Platform fails { Error } { Platform { value: Wire.from_wire<str>(c)? } }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.value) }
 }
 
 /// A port exposed by a container.
@@ -8667,8 +8667,8 @@ pub struct Port { pub query: Query }
 pub fn Port.load(id: str) -> Port { Port { query: Query.node(id, "Port") } }
 impl Input for Port { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Port {
-    fn decode(c: std.json.Cursor) -> Port fails { Error } { Port.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Port fails { Error } { Port.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -8736,8 +8736,8 @@ pub struct Prompt { pub query: Query }
 pub fn Prompt.load(id: str) -> Prompt { Prompt { query: Query.node(id, "Prompt") } }
 impl Input for Prompt { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Prompt {
-    fn decode(c: std.json.Cursor) -> Prompt fails { Error } { Prompt.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Prompt fails { Error } { Prompt.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -8838,8 +8838,8 @@ pub struct PromptAnswer { pub query: Query }
 pub fn PromptAnswer.load(id: str) -> PromptAnswer { PromptAnswer { query: Query.node(id, "PromptAnswer") } }
 impl Input for PromptAnswer { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for PromptAnswer {
-    fn decode(c: std.json.Cursor) -> PromptAnswer fails { Error } { PromptAnswer.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> PromptAnswer fails { Error } { PromptAnswer.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -9443,13 +9443,13 @@ pub fn RegistryProtocol.name(this: RegistryProtocol) -> str {
 }
 impl Input for RegistryProtocol { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for RegistryProtocol {
-    fn decode(c: std.json.Cursor) -> RegistryProtocol fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> RegistryProtocol fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "HTTPS" { return .Https }
         if name == "HTTP" { return .Http }
         fail mismatch(c, "a member of RegistryProtocol")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// An internal persistent bare git mirror.
@@ -9459,8 +9459,8 @@ pub struct RemoteGitMirror { pub query: Query }
 pub fn RemoteGitMirror.load(id: str) -> RemoteGitMirror { RemoteGitMirror { query: Query.node(id, "RemoteGitMirror") } }
 impl Input for RemoteGitMirror { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for RemoteGitMirror {
-    fn decode(c: std.json.Cursor) -> RemoteGitMirror fails { Error } { RemoteGitMirror.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> RemoteGitMirror fails { Error } { RemoteGitMirror.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -9487,14 +9487,14 @@ pub fn ReturnType.name(this: ReturnType) -> str {
 }
 impl Input for ReturnType { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for ReturnType {
-    fn decode(c: std.json.Cursor) -> ReturnType fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> ReturnType fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "SUCCESS" { return .Success }
         if name == "FAILURE" { return .Failure }
         if name == "ANY" { return .Any }
         fail mismatch(c, "a member of ReturnType")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// The SDK config of the module.
@@ -9504,8 +9504,8 @@ pub struct SDKConfig { pub query: Query }
 pub fn SDKConfig.load(id: str) -> SDKConfig { SDKConfig { query: Query.node(id, "SDKConfig") } }
 impl Input for SDKConfig { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for SDKConfig {
-    fn decode(c: std.json.Cursor) -> SDKConfig fails { Error } { SDKConfig.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> SDKConfig fails { Error } { SDKConfig.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -9530,8 +9530,8 @@ pub struct ScalarTypeDef { pub query: Query }
 pub fn ScalarTypeDef.load(id: str) -> ScalarTypeDef { ScalarTypeDef { query: Query.node(id, "ScalarTypeDef") } }
 impl Input for ScalarTypeDef { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for ScalarTypeDef {
-    fn decode(c: std.json.Cursor) -> ScalarTypeDef fails { Error } { ScalarTypeDef.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> ScalarTypeDef fails { Error } { ScalarTypeDef.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -9562,8 +9562,8 @@ pub struct Schema { pub query: Query }
 pub fn Schema.load(id: str) -> Schema { Schema { query: Query.node(id, "Schema") } }
 impl Input for Schema { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Schema {
-    fn decode(c: std.json.Cursor) -> Schema fails { Error } { Schema.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Schema fails { Error } { Schema.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -9592,8 +9592,8 @@ pub struct SearchResult { pub query: Query }
 pub fn SearchResult.load(id: str) -> SearchResult { SearchResult { query: Query.node(id, "SearchResult") } }
 impl Input for SearchResult { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for SearchResult {
-    fn decode(c: std.json.Cursor) -> SearchResult fails { Error } { SearchResult.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> SearchResult fails { Error } { SearchResult.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -9637,8 +9637,8 @@ pub struct SearchSubmatch { pub query: Query }
 pub fn SearchSubmatch.load(id: str) -> SearchSubmatch { SearchSubmatch { query: Query.node(id, "SearchSubmatch") } }
 impl Input for SearchSubmatch { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for SearchSubmatch {
-    fn decode(c: std.json.Cursor) -> SearchSubmatch fails { Error } { SearchSubmatch.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> SearchSubmatch fails { Error } { SearchSubmatch.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -9669,8 +9669,8 @@ pub struct Secret { pub query: Query }
 pub fn Secret.load(id: str) -> Secret { Secret { query: Query.node(id, "Secret") } }
 impl Input for Secret { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Secret {
-    fn decode(c: std.json.Cursor) -> Secret fails { Error } { Secret.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Secret fails { Error } { Secret.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -9701,8 +9701,8 @@ pub struct Service { pub query: Query }
 pub fn Service.load(id: str) -> Service { Service { query: Query.node(id, "Service") } }
 impl Input for Service { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Service {
-    fn decode(c: std.json.Cursor) -> Service fails { Error } { Service.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Service fails { Error } { Service.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 pub fn Service.as_syncer(this: Service) -> Syncer { Syncer { query: this.query.clone() } }
@@ -9881,8 +9881,8 @@ pub struct ServiceEndpoint { pub query: Query }
 pub fn ServiceEndpoint.load(id: str) -> ServiceEndpoint { ServiceEndpoint { query: Query.node(id, "ServiceEndpoint") } }
 impl Input for ServiceEndpoint { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for ServiceEndpoint {
-    fn decode(c: std.json.Cursor) -> ServiceEndpoint fails { Error } { ServiceEndpoint.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> ServiceEndpoint fails { Error } { ServiceEndpoint.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -9979,8 +9979,8 @@ pub struct Socket { pub query: Query }
 pub fn Socket.load(id: str) -> Socket { Socket { query: Query.node(id, "Socket") } }
 impl Input for Socket { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Socket {
-    fn decode(c: std.json.Cursor) -> Socket fails { Error } { Socket.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Socket fails { Error } { Socket.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -9999,8 +9999,8 @@ pub struct SocketListener { pub query: Query }
 pub fn SocketListener.load(id: str) -> SocketListener { SocketListener { query: Query.node(id, "SocketListener") } }
 impl Input for SocketListener { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for SocketListener {
-    fn decode(c: std.json.Cursor) -> SocketListener fails { Error } { SocketListener.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> SocketListener fails { Error } { SocketListener.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -10019,8 +10019,8 @@ pub struct SocketServer { pub query: Query }
 pub fn SocketServer.load(id: str) -> SocketServer { SocketServer { query: Query.node(id, "SocketServer") } }
 impl Input for SocketServer { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for SocketServer {
-    fn decode(c: std.json.Cursor) -> SocketServer fails { Error } { SocketServer.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> SocketServer fails { Error } { SocketServer.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -10046,8 +10046,8 @@ pub struct SourceMap { pub query: Query }
 pub fn SourceMap.load(id: str) -> SourceMap { SourceMap { query: Query.node(id, "SourceMap") } }
 impl Input for SourceMap { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for SourceMap {
-    fn decode(c: std.json.Cursor) -> SourceMap fails { Error } { SourceMap.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> SourceMap fails { Error } { SourceMap.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -10090,8 +10090,8 @@ pub struct Stat { pub query: Query }
 pub fn Stat.load(id: str) -> Stat { Stat { query: Query.node(id, "Stat") } }
 impl Input for Stat { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Stat {
-    fn decode(c: std.json.Cursor) -> Stat fails { Error } { Stat.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Stat fails { Error } { Stat.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -10130,8 +10130,8 @@ pub struct Syncer { pub query: Query }
 pub fn Syncer.load(id: str) -> Syncer { Syncer { query: Query.node(id, "Syncer") } }
 impl Input for Syncer { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Syncer {
-    fn decode(c: std.json.Cursor) -> Syncer fails { Error } { Syncer.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Syncer fails { Error } { Syncer.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -10149,8 +10149,8 @@ pub struct Terminal { pub query: Query }
 pub fn Terminal.load(id: str) -> Terminal { Terminal { query: Query.node(id, "Terminal") } }
 impl Input for Terminal { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Terminal {
-    fn decode(c: std.json.Cursor) -> Terminal fails { Error } { Terminal.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Terminal fails { Error } { Terminal.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 pub fn Terminal.as_syncer(this: Terminal) -> Syncer { Syncer { query: this.query.clone() } }
@@ -10173,8 +10173,8 @@ pub struct TypeDef { pub query: Query }
 pub fn TypeDef.load(id: str) -> TypeDef { TypeDef { query: Query.node(id, "TypeDef") } }
 impl Input for TypeDef { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for TypeDef {
-    fn decode(c: std.json.Cursor) -> TypeDef fails { Error } { TypeDef.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> TypeDef fails { Error } { TypeDef.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -10491,8 +10491,8 @@ pub fn TypeDefKind.name(this: TypeDefKind) -> str {
 }
 impl Input for TypeDefKind { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for TypeDefKind {
-    fn decode(c: std.json.Cursor) -> TypeDefKind fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> TypeDefKind fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "STRING_KIND" { return .StringKind }
         if name == "INTEGER_KIND" { return .IntegerKind }
         if name == "FLOAT_KIND" { return .FloatKind }
@@ -10506,7 +10506,7 @@ impl Wire for TypeDefKind {
         if name == "ENUM_KIND" { return .EnumKind }
         fail mismatch(c, "a member of TypeDefKind")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// A filesystem volume that can be mounted into containers.
@@ -10516,8 +10516,8 @@ pub struct Volume { pub query: Query }
 pub fn Volume.load(id: str) -> Volume { Volume { query: Query.node(id, "Volume") } }
 impl Input for Volume { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Volume {
-    fn decode(c: std.json.Cursor) -> Volume fails { Error } { Volume.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Volume fails { Error } { Volume.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -10530,8 +10530,8 @@ pub struct Workspace { pub query: Query }
 pub fn Workspace.load(id: str) -> Workspace { Workspace { query: Query.node(id, "Workspace") } }
 impl Input for Workspace { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for Workspace {
-    fn decode(c: std.json.Cursor) -> Workspace fails { Error } { Workspace.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> Workspace fails { Error } { Workspace.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -11533,8 +11533,8 @@ pub struct WorkspaceCommitPick { pub query: Query }
 pub fn WorkspaceCommitPick.load(id: str) -> WorkspaceCommitPick { WorkspaceCommitPick { query: Query.node(id, "WorkspaceCommitPick") } }
 impl Input for WorkspaceCommitPick { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for WorkspaceCommitPick {
-    fn decode(c: std.json.Cursor) -> WorkspaceCommitPick fails { Error } { WorkspaceCommitPick.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> WorkspaceCommitPick fails { Error } { WorkspaceCommitPick.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -11585,14 +11585,14 @@ pub fn WorkspaceCommitPickReason.name(this: WorkspaceCommitPickReason) -> str {
 }
 impl Input for WorkspaceCommitPickReason { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for WorkspaceCommitPickReason {
-    fn decode(c: std.json.Cursor) -> WorkspaceCommitPickReason fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> WorkspaceCommitPickReason fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "NONE" { return .None }
         if name == "CONTENT" { return .Content }
         if name == "DIRTY" { return .Dirty }
         fail mismatch(c, "a member of WorkspaceCommitPickReason")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// Whether a source commit can be pulled.
@@ -11619,15 +11619,15 @@ pub fn WorkspaceCommitPickStatus.name(this: WorkspaceCommitPickStatus) -> str {
 }
 impl Input for WorkspaceCommitPickStatus { fn put(x: Self, mut out: Text) { out.push(x.name()) } }
 impl Wire for WorkspaceCommitPickStatus {
-    fn decode(c: std.json.Cursor) -> WorkspaceCommitPickStatus fails { Error } {
-        let name = Wire.decode<str>(c)?
+    fn from_wire(c: std.json.Cursor) -> WorkspaceCommitPickStatus fails { Error } {
+        let name = Wire.from_wire<str>(c)?
         if name == "PICKABLE" { return .Pickable }
         if name == "PICKED" { return .Picked }
         if name == "REDUNDANT" { return .Redundant }
         if name == "CONFLICT" { return .Conflict }
         fail mismatch(c, "a member of WorkspaceCommitPickStatus")
     }
-    fn encode(x: Self, mut out: Text) { out.push_json(x.name()) }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x.name()) }
 }
 
 /// Local git state for a workspace.
@@ -11637,8 +11637,8 @@ pub struct WorkspaceGit { pub query: Query }
 pub fn WorkspaceGit.load(id: str) -> WorkspaceGit { WorkspaceGit { query: Query.node(id, "WorkspaceGit") } }
 impl Input for WorkspaceGit { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for WorkspaceGit {
-    fn decode(c: std.json.Cursor) -> WorkspaceGit fails { Error } { WorkspaceGit.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> WorkspaceGit fails { Error } { WorkspaceGit.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -11673,8 +11673,8 @@ pub struct WorkspaceMigration { pub query: Query }
 pub fn WorkspaceMigration.load(id: str) -> WorkspaceMigration { WorkspaceMigration { query: Query.node(id, "WorkspaceMigration") } }
 impl Input for WorkspaceMigration { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for WorkspaceMigration {
-    fn decode(c: std.json.Cursor) -> WorkspaceMigration fails { Error } { WorkspaceMigration.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> WorkspaceMigration fails { Error } { WorkspaceMigration.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -11713,8 +11713,8 @@ pub struct WorkspaceMigrationStep { pub query: Query }
 pub fn WorkspaceMigrationStep.load(id: str) -> WorkspaceMigrationStep { WorkspaceMigrationStep { query: Query.node(id, "WorkspaceMigrationStep") } }
 impl Input for WorkspaceMigrationStep { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for WorkspaceMigrationStep {
-    fn decode(c: std.json.Cursor) -> WorkspaceMigrationStep fails { Error } { WorkspaceMigrationStep.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> WorkspaceMigrationStep fails { Error } { WorkspaceMigrationStep.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -11751,8 +11751,8 @@ pub struct WorkspaceModule { pub query: Query }
 pub fn WorkspaceModule.load(id: str) -> WorkspaceModule { WorkspaceModule { query: Query.node(id, "WorkspaceModule") } }
 impl Input for WorkspaceModule { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for WorkspaceModule {
-    fn decode(c: std.json.Cursor) -> WorkspaceModule fails { Error } { WorkspaceModule.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> WorkspaceModule fails { Error } { WorkspaceModule.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -11805,8 +11805,8 @@ pub struct WorkspaceModuleSetting { pub query: Query }
 pub fn WorkspaceModuleSetting.load(id: str) -> WorkspaceModuleSetting { WorkspaceModuleSetting { query: Query.node(id, "WorkspaceModuleSetting") } }
 impl Input for WorkspaceModuleSetting { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for WorkspaceModuleSetting {
-    fn decode(c: std.json.Cursor) -> WorkspaceModuleSetting fails { Error } { WorkspaceModuleSetting.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> WorkspaceModuleSetting fails { Error } { WorkspaceModuleSetting.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.
@@ -11861,8 +11861,8 @@ pub struct WorkspaceSDK { pub query: Query }
 pub fn WorkspaceSDK.load(id: str) -> WorkspaceSDK { WorkspaceSDK { query: Query.node(id, "WorkspaceSDK") } }
 impl Input for WorkspaceSDK { fn put(x: Self, mut out: Text) { out.push_id(x.query) } }
 impl Wire for WorkspaceSDK {
-    fn decode(c: std.json.Cursor) -> WorkspaceSDK fails { Error } { WorkspaceSDK.load(Wire.decode<str>(c)?) }
-    fn encode(x: Self, mut out: Text) { out.push_id(x.query) }
+    fn from_wire(c: std.json.Cursor) -> WorkspaceSDK fails { Error } { WorkspaceSDK.load(Wire.from_wire<str>(c)?) }
+    fn to_wire(x: Self, mut out: Text) { out.push_id(x.query) }
 }
 
 /// The object's ID.

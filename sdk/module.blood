@@ -36,7 +36,7 @@ pub fn Call.read() -> Call needs { std.sys.Stdio } fails { Error } {
 pub fn Call.runs(c: Call, type_name: str, function: str) -> bool { c.type_name == type_name && c.function == function }
 
 /// The object the function is called on.
-pub fn Call.receiver<T: Wire>(c: Call) -> T fails { Error } { Wire.decode<T>(std.json.Cursor.new(c.state))? }
+pub fn Call.receiver<T: Wire>(c: Call) -> T fails { Error } { Wire.from_wire<T>(std.json.Cursor.new(c.state))? }
 
 /// Whether the call gives an argument a value.
 pub fn Call.has(c: Call, name: str) -> bool {
@@ -57,8 +57,8 @@ pub fn Call.unknown(c: Call) -> Error { error("the module has no function ${c.ty
 pub fn member<T: Wire>(c: std.json.Cursor, name: str) -> T fails { Error } {
     let found = c.get_field(name) catch { std.json.Bad { .. } => fail mismatch(c, "an object") }
     match found {
-        .Some(v) => Wire.decode<T>(v)?
-        .None => Wire.decode<T>(std.json.Cursor.new("null"))?
+        .Some(v) => Wire.from_wire<T>(v)?
+        .None => Wire.from_wire<T>(std.json.Cursor.new("null"))?
     }
 }
 

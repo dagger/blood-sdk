@@ -199,67 +199,6 @@ pub fn Module.dispatcher(m: Module) -> str fails { Refused } {
     out
 }
 
-/// A stand-in for the module that uses what every module's process does. The build compiles the
-/// SDK with it before it reads any of the module's own code.
-pub fn Module.stand_in(m: Module) -> str {
-    let out: str = "// A stand-in for the module, which the build compiles the SDK with.\nnamespace ${m.ns}.dispatch\n"
-    out.push("""
-
-        priv struct StandIn { text: str, items: Vec<str>, maybe: Option<i64>, object: dagger.Directory }
-
-        impl dagger.Wire for StandIn {
-            fn decode(c: std.json.Cursor) -> StandIn fails { dagger.Error } {
-                StandIn { text: dagger.member<str>(c, "text")?, items: dagger.member<Vec<str>>(c, "items")?, maybe: dagger.member<Option<i64>>(c, "maybe")?, object: dagger.member<dagger.Directory>(c, "object")? }
-            }
-            fn encode(x: Self, mut out: dagger.Text) {
-                dagger.Wire.encode(x.text, mut out)
-                dagger.Wire.encode(x.items, mut out)
-                dagger.Wire.encode(x.maybe, mut out)
-                dagger.Wire.encode(x.object, mut out)
-            }
-        }
-
-        pub fn main() -> u8 {
-            provide { std.sys.Host, std.tasks.PoolTasks } {
-                try {
-                    let call = dagger.Call.read()?
-                    let session = dagger.Session.from_env()?
-                    provide { dagger.Engine.Live(move session) } {
-                        let out = dagger.Text.new()
-                        run(call, mut out)?
-                        dagger.reply(out)?
-                    }
-                    0
-                } catch {
-                    e => {
-                        dagger.report(e)
-                        2
-                    }
-                }
-            }
-        }
-
-        priv fn run(call: dagger.Call, mut out: dagger.Text) needs { dagger.Engine } fails { dagger.Error } {
-            if !call.runs("", "") { fail call.unknown() }
-            let this = call.receiver<StandIn>()?
-            let on = if call.has("on") { call.argument<bool>("on")? } else { false }
-            let made = dagger.container()
-                .from(this.text)
-                .with_env_variable("a", "b")
-                .with_workdir("/src")
-                .with_directory("/src", this.object)
-                .with_mounted_directory("/mnt", dagger.directory().with_new_file("a", "b"))
-                .with_exec(this.items, expect: if on { .Any } else { .Success })
-            dagger.Wire.encode(made.stdout()?, mut out)
-            dagger.Wire.encode(made.file("/a").contents()?, mut out)
-            dagger.Wire.encode(made.directory("/a").entries()?, mut out)
-            dagger.Wire.encode(this, mut out)
-            dagger.Wire.encode(made.sync()?, mut out)
-        }
-        """)
-    out
-}
-
 /// Whether a function is called on an object of its type. Another one, but for `new`, is the
 /// module's own helper.
 priv fn is_method(f: Function) -> bool { f.name != "new" && !f.params.is_empty() && is_receiver(f, f.params[0]) }
@@ -325,7 +264,7 @@ priv fn call_and_reply(call: str, f: Function, m: Module) -> str {
     }
     let only_api = api && f.fails.len() == 1
     let run_it = if f.fails.is_empty() { call.clone() } else if only_api { "$call?" } else { "$call catch {\n$arms    }" }
-    if f.returns is .None || nothing(f) { "    $run_it\n    out.push(\"null\")\n" } else { "    let result = $run_it\n    dagger.Wire.encode(result, mut out)\n" }
+    if f.returns is .None || nothing(f) { "    $run_it\n    out.push(\"null\")\n" } else { "    let result = $run_it\n    dagger.Wire.to_wire(result, mut out)\n" }
 }
 
 priv fn nothing(f: Function) -> bool { if f.returns is .Some(w) { w.name == "()" } else { true } }
@@ -350,7 +289,7 @@ priv fn constructor_body(m: Module, s: Struct, mut needs: Vec<str>) -> str fails
         }
         let _ = argument_lets(m, fields, false, mut out)?
         let set = ["${f.name}: arg_${f.name.replace("r#", "")}" for f in fields]
-        out.push("    let result = ${m.ns}.${s.name} { ${std.text.join(set, ", ")} }\n    dagger.Wire.encode(result, mut out)\n")
+        out.push("    let result = ${m.ns}.${s.name} { ${std.text.join(set, ", ")} }\n    dagger.Wire.to_wire(result, mut out)\n")
     }
     out.push("}\n")
     out
@@ -358,17 +297,17 @@ priv fn constructor_body(m: Module, s: Struct, mut needs: Vec<str>) -> str fails
 
 priv fn object_wire(m: Module, s: Struct) -> str fails { Refused } {
     let name = s.name
-    let out: str = "\nimpl dagger.Wire for $name {\n    fn decode(c: std.json.Cursor) -> $name fails { dagger.Error } {\n"
+    let out: str = "\nimpl dagger.Wire for $name {\n    fn from_wire(c: std.json.Cursor) -> $name fails { dagger.Error } {\n"
     if s.fields.is_empty() { out.push("        let _ = c\n        $name {}\n") } else {
         out.push("        $name {\n")
         for f in s.fields { out.push("            ${f.name}: dagger.member<${m.code(f.of)?}>(c, ${quoted(f.name.replace("r#", ""))})?\n") }
         out.push("        }\n")
     }
-    out.push("    }\n    fn encode(x: Self, mut out: dagger.Text) {\n        out.push(\"{\")\n")
+    out.push("    }\n    fn to_wire(x: Self, mut out: dagger.Text) {\n        out.push(\"{\")\n")
     if s.fields.is_empty() { out.push("        let _ = x\n") }
     for i in 0..s.fields.len() {
         let f = s.fields[i]
-        out.push("        out.push(${quoted("${if i > 0 { "," } else { "" }}\"${f.name.replace("r#", "")}\":")})\n        dagger.Wire.encode(x.${f.name}, mut out)\n")
+        out.push("        out.push(${quoted("${if i > 0 { "," } else { "" }}\"${f.name.replace("r#", "")}\":")})\n        dagger.Wire.to_wire(x.${f.name}, mut out)\n")
     }
     out.push("        out.push(\"}\")\n    }\n}\n")
     out
@@ -376,9 +315,9 @@ priv fn object_wire(m: Module, s: Struct) -> str fails { Refused } {
 
 priv fn enum_wire(m: Module, e: Enum) -> str {
     let name = e.name
-    let out: str = "\nimpl dagger.Wire for $name {\n    fn decode(c: std.json.Cursor) -> $name fails { dagger.Error } {\n        let name = dagger.Wire.decode<str>(c)?\n"
+    let out: str = "\nimpl dagger.Wire for $name {\n    fn from_wire(c: std.json.Cursor) -> $name fails { dagger.Error } {\n        let name = dagger.Wire.from_wire<str>(c)?\n"
     for v in e.members { out.push("        if name == ${quoted(v.name)} { return .${v.name} }\n") }
-    out.push("        fail dagger.mismatch(c, ${quoted("a member of ${last_word(name)}")})\n    }\n    fn encode(x: Self, mut out: dagger.Text) {\n        out.push_json(match x {\n")
+    out.push("        fail dagger.mismatch(c, ${quoted("a member of ${last_word(name)}")})\n    }\n    fn to_wire(x: Self, mut out: dagger.Text) {\n        out.push_json(match x {\n")
     for v in e.members { out.push("            .${v.name} => ${quoted(v.name)}\n") }
     out.push("        })\n    }\n}\n")
     let _ = m

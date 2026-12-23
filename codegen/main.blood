@@ -67,7 +67,6 @@ priv fn write_scope(args: Vec<str>) needs { std.sys.Fs } fails { Refused, std.sy
     let m = Module.find(name, move source, move core, move clients)?
     std.sys.write_text("$out/dagger.gen.blood", m.dispatcher()?)?
     std.sys.write_text("$out/dagger/entrypoint/types.dang", m.types()?)?
-    std.sys.write_text("$out/dagger/entrypoint/stand-in.txt", m.stand_in())?
     std.sys.write_text("$out/entry", m.entry())?
 }
 

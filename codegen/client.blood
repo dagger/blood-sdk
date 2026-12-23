@@ -110,8 +110,8 @@ priv fn render_scalar(mut c: Client, t: Type) {
     c.line("pub fn $name.of(value: str) -> $name { $name { value: value.clone() } }")
     c.line("impl Input for $name { fn put(x: Self, mut out: Text) { out.push_json(x.value) } }")
     c.line("impl Wire for $name {")
-    c.line("    fn decode(c: std.json.Cursor) -> $name fails { Error } { $name { value: Wire.decode<str>(c)? } }")
-    c.line("    fn encode(x: Self, mut out: Text) { out.push_json(x.value) }")
+    c.line("    fn from_wire(c: std.json.Cursor) -> $name fails { Error } { $name { value: Wire.from_wire<str>(c)? } }")
+    c.line("    fn to_wire(x: Self, mut out: Text) { out.push_json(x.value) }")
     c.line("}\n")
 }
 
@@ -134,11 +134,11 @@ priv fn render_enum(mut c: Client, t: Type) {
     c.line("    }\n}")
     c.line("impl ${lib}Input for $name { fn put(x: Self, mut out: ${lib}Text) { out.push(x.name()) } }")
     c.line("impl ${lib}Wire for $name {")
-    c.line("    fn decode(c: std.json.Cursor) -> $name fails { ${lib}Error } {")
-    c.line("        let name = ${lib}Wire.decode<str>(c)?")
+    c.line("    fn from_wire(c: std.json.Cursor) -> $name fails { ${lib}Error } {")
+    c.line("        let name = ${lib}Wire.from_wire<str>(c)?")
     for m in members { c.line("        if name == ${quoted(m.name)} { return .${escaped(pascal(m.name))} }") }
     c.line("        fail ${lib}mismatch(c, ${quoted("a member of ${t.name}")})\n    }")
-    c.line("    fn encode(x: Self, mut out: ${lib}Text) { out.push_json(x.name()) }")
+    c.line("    fn to_wire(x: Self, mut out: ${lib}Text) { out.push_json(x.name()) }")
     c.line("}\n")
 }
 
@@ -176,8 +176,8 @@ priv fn render_object(mut c: Client, t: Type) fails { Refused } {
     c.line("pub fn $name.load(id: str) -> $name { $name { query: ${lib}Query.node(id, \"${t.name}\")${target(c)} } }")
     c.line("impl ${lib}Input for $name { fn put(x: Self, mut out: ${lib}Text) { out.push_id(x.query) } }")
     c.line("impl ${lib}Wire for $name {")
-    c.line("    fn decode(c: std.json.Cursor) -> $name fails { ${lib}Error } { $name.load(${lib}Wire.decode<str>(c)?) }")
-    c.line("    fn encode(x: Self, mut out: ${lib}Text) { out.push_id(x.query) }")
+    c.line("    fn from_wire(c: std.json.Cursor) -> $name fails { ${lib}Error } { $name.load(${lib}Wire.from_wire<str>(c)?) }")
+    c.line("    fn to_wire(x: Self, mut out: ${lib}Text) { out.push_id(x.query) }")
     c.line("}\n")
     for i in t.interfaces {
         if i == "Node" { continue }

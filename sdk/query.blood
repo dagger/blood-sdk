@@ -129,7 +129,7 @@ priv fn response(q: Query) -> str needs { Engine } fails { Error } {
 pub fn Query.read<T: Wire>(q: Query) -> T needs { Engine } fails { Error } {
     let data = response(q)?
     let c = dig(std.json.Cursor.new(data), q.path) catch { std.json.Bad { .. } => fail unreadable_response(data) }
-    Wire.decode<T>(c)?
+    Wire.from_wire<T>(c)?
 }
 
 /// Runs this query, whose value says nothing.

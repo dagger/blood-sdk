@@ -3,51 +3,51 @@
 namespace dagger
 
 pub trait Wire {
-    fn decode(c: std.json.Cursor) -> Self fails { Error };
-    fn encode(x: Self, mut out: Text);
+    fn from_wire(c: std.json.Cursor) -> Self fails { Error };
+    fn to_wire(x: Self, mut out: Text);
 }
 
 impl Wire for str {
-    fn decode(c: std.json.Cursor) -> str fails { Error } { c.as_str() catch { std.json.Bad { .. } => fail mismatch(c, "a string") } }
-    fn encode(x: Self, mut out: Text) { out.push_json(x) }
+    fn from_wire(c: std.json.Cursor) -> str fails { Error } { c.as_str() catch { std.json.Bad { .. } => fail mismatch(c, "a string") } }
+    fn to_wire(x: Self, mut out: Text) { out.push_json(x) }
 }
 impl Wire for bool {
-    fn decode(c: std.json.Cursor) -> bool fails { Error } { c.as_bool() catch { std.json.Bad { .. } => fail mismatch(c, "a boolean") } }
-    fn encode(x: Self, mut out: Text) { out.push(if x { "true" } else { "false" }) }
+    fn from_wire(c: std.json.Cursor) -> bool fails { Error } { c.as_bool() catch { std.json.Bad { .. } => fail mismatch(c, "a boolean") } }
+    fn to_wire(x: Self, mut out: Text) { out.push(if x { "true" } else { "false" }) }
 }
 impl Wire for i64 {
-    fn decode(c: std.json.Cursor) -> i64 fails { Error } { c.as_i64() catch { std.json.Bad { .. } => fail mismatch(c, "an integer") } }
-    fn encode(x: Self, mut out: Text) { out.push("$x") }
+    fn from_wire(c: std.json.Cursor) -> i64 fails { Error } { c.as_i64() catch { std.json.Bad { .. } => fail mismatch(c, "an integer") } }
+    fn to_wire(x: Self, mut out: Text) { out.push("$x") }
 }
 impl Wire for f64 {
-    fn decode(c: std.json.Cursor) -> f64 fails { Error } { c.as_f64() catch { std.json.Bad { .. } => fail mismatch(c, "a number") } }
-    fn encode(x: Self, mut out: Text) { out.push(std.json.encode(x)) }
+    fn from_wire(c: std.json.Cursor) -> f64 fails { Error } { c.as_f64() catch { std.json.Bad { .. } => fail mismatch(c, "a number") } }
+    fn to_wire(x: Self, mut out: Text) { out.push(std.json.encode(x)) }
 }
 impl<T: Wire> Wire for Option<T> {
-    fn decode(c: std.json.Cursor) -> Option<T> fails { Error } { if is_null(c) { .None } else { .Some(Wire.decode<T>(c)?) } }
-    fn encode(x: Self, mut out: Text) {
+    fn from_wire(c: std.json.Cursor) -> Option<T> fails { Error } { if is_null(c) { .None } else { .Some(Wire.from_wire<T>(c)?) } }
+    fn to_wire(x: Self, mut out: Text) {
         match x {
-            .Some(v) => Wire.encode(v, mut out)
+            .Some(v) => Wire.to_wire(v, mut out)
             .None => out.push("null")
         }
     }
 }
 impl<T: Wire> Wire for Vec<T> {
-    fn decode(c: std.json.Cursor) -> Vec<T> fails { Error } {
+    fn from_wire(c: std.json.Cursor) -> Vec<T> fails { Error } {
         let items: Vec<T> = []
         if is_null(c) { return items }
         let list = c
         loop {
             let item = list.next_elem() catch { std.json.Bad { .. } => fail mismatch(c, "a list") }
             let .Some(v) = item else { return items }
-            items.push(Wire.decode<T>(v)?)
+            items.push(Wire.from_wire<T>(v)?)
         }
     }
-    fn encode(x: Self, mut out: Text) {
+    fn to_wire(x: Self, mut out: Text) {
         out.push("[")
         for i in 0..x.len() {
             if i > 0 { out.push(",") }
-            Wire.encode(x[i], mut out)
+            Wire.to_wire(x[i], mut out)
         }
         out.push("]")
     }

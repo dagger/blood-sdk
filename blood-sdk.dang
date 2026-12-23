@@ -145,16 +145,17 @@ type BloodSdk {
     let inputs = clients.reduce({{ ctr: base, args: [] :: [String!]!, n: 0 }}) { found, client =>
       let path = "/clients/" + toString(found.n) + ".json"
       {{
-        ctr: found.ctr.withMountedFile(path, client.clientSchemaIntrospectionJson(clientVersion: targetVersion)),
+        ctr: found.ctr.withFile(path, client.clientSchemaIntrospectionJson(clientVersion: targetVersion).sync(keyByContent: true)),
         args: found.args + [client.moduleName] + binding(ws, client) + [path],
         n: found.n + 1,
       }}
     }
-    let read = source.filter(include: ["**/*.blood"], exclude: [generatedDir, "**/*_tests.blood", "**/*.gen.blood"])
+    let read = source.glob("**/*.blood").filter { path =>
+      path.hasPrefix(generatedDir + "/") == false and path.hasPrefix(".blood/") == false and path.hasSuffix("_tests.blood") == false and path.hasSuffix(".gen.blood") == false
+    }
     run(
-      inputs.ctr
-        .withMountedDirectory("/module", read)
-        .withMountedFile("/core-types.json", currentModule.source.file("codegen/core-types.json")),
+      BloodFiles(source: source, paths: read).addTo(inputs.ctr, "/module")
+        .withFile("/core-types.json", currentModule.source.file("codegen/core-types.json").sync(keyByContent: true)),
       [if (isModule) { "module" } else { "clients" }, name, "/module", "/core-types.json", "/out"] + inputs.args,
     ).directory("/out")
   }
@@ -174,9 +175,13 @@ type BloodSdk {
   }
 
   let inWorkspace(ws: Workspace!, client: ModuleSource!): Boolean! {
-    let commit = ws.git.head.commit rescue { err: Error! => "" }
     let repository = client.cloneRef.trimPrefix("https://").trimPrefix("ssh://").trimPrefix("git@")
-    commit != "" and client.pin == commit and repository != "" and ws.address.contains(repository)
+    # The address is known; the commit takes reading the repository.
+    if (repository == "" or ws.address.contains(repository) == false) {
+      false
+    } else {
+      client.pin == (ws.git.head.commit rescue { err: Error! => "" })
+    }
   }
 
   """
@@ -187,23 +192,21 @@ type BloodSdk {
     let lock = if (files.exists("package.lock")) { ["package.lock"] } else { [] :: [String!]! }
     let clients = files.glob(generatedDir + "/clients/*.blood")
     # What the build reads that only generation changes.
-    let known = ["package.blood", "workspace.blood"] + lock + ["dagger/package.blood", "dagger/sdk.gen.blood"] + clients
-    let build = ["blood", "build", if (release) { "--release" } else { "--dev" }, generated.file("entry").contents, "-o"]
-    let selected = known.map { path, i => "      f" + toString(i) + ": source.file(" + JSON.encode(path) + ").sync(keyByContent: true)," } + [
-      "      standIn: source.file(\"dagger/entrypoint/stand-in.txt\").sync(keyByContent: true),",
-      "      dispatcher: source.file(\"dagger.gen.blood\").sync(keyByContent: true),",
-    ]
+    let known = ["package.blood", "workspace.blood"] + lock + ["dagger.gen.blood", "dagger/package.blood", "dagger/sdk.gen.blood"] + clients
+    let entry = generated.file("entry").contents
+    let build = ["build-on-store", if (release) { "--release" } else { "--dev" }, entry, "-o", "/out/module"]
+    let selected = known.map { path, i => "      f" + toString(i) + ": source.file(" + JSON.encode(path) + ").sync(keyByContent: true)," }
     let main = source.file("main.dang.tmpl").contents
       .replace("{{known}}", selected.join("\n"))
-      .replace("{{names}}", (known + ["dagger.gen.blood"]).map { path => JSON.encode(path) }.join(", "))
+      .replace("{{names}}", known.map { path => JSON.encode(path) }.join(", "))
       .replace("{{files}}", known.map { path, i => "      .withFile(" + JSON.encode("/src/" + path) + ", known.f" + toString(i) + ")" }.join("\n"))
       .replace("{{packages}}", if (lock.isEmpty) { "" } else { fetchedPackages(known) })
       .replace("{{build}}", JSON.encode(build))
+      .replace("{{store}}", JSON.encode("blood-sdk-store-" + entry.trimSuffix(".dispatch.main")))
       .replace("{{version}}", targetVersion)
     source
       .filter(include: ["*.dang"])
       .withFile("types.dang", generated.file("dagger/entrypoint/types.dang"))
-      .withFile("stand-in.txt", generated.file("dagger/entrypoint/stand-in.txt"))
       .withNewFile("main.dang", main)
       .withNewFile("dang.toml", "dang = \"2.1\"\n\n[imports]\n\n[imports.Dagger]\ndagger = \"" + targetVersion + "\"\n")
   }
@@ -216,15 +219,15 @@ type BloodSdk {
       .filter { file => ["package.blood", "workspace.blood", "package.lock", "dagger/package.blood"].contains(file.path) }
     "\n      .withDirectory(\"/root/.cache/blood/pkgs\", withFiles(BloodToolchain().container" +
       manifests.map { file => file.line }.join("") +
-      ", local.filter { path => path.hasSuffix(\"/package.blood\") })\n        .withExec([\"blood\", \"pkg\", \"fetch\"], disableDaggerInDagger: true)\n        .directory(\"/root/.cache/blood/pkgs\"))"
+      ", own.filter { path => path.hasSuffix(\"/package.blood\") })\n        .withExec([\"blood\", \"pkg\", \"fetch\"], disableDaggerInDagger: true)\n        .directory(\"/root/.cache/blood/pkgs\"))"
   }
 
   """
   The files with a package.lock that pins what package.blood asks for.
   """
   let locked(files: Directory!): Directory! {
-    let checked = BloodToolchain().container
-      .withDirectory("/src", files.filter(include: ["package.blood", "workspace.blood", "package.lock", "dagger/package.blood", "**/package.blood"]))
+    let manifests = files.glob("**/*").filter { path => path == "workspace.blood" or path == "package.lock" or path == "package.blood" or path.hasSuffix("/package.blood") }
+    let checked = BloodFiles(source: files, paths: manifests).addTo(BloodToolchain().container, "/src")
       .withExec(["blood", "pkg", "lock"], expect: ReturnType.ANY, disableDaggerInDagger: true)
     if (checked.exitCode != 0) {
       raise "blood pkg lock failed: " + checked.stderr.trimSpace
@@ -244,10 +247,12 @@ type BloodSdk {
   The generator, compiled from the SDK's own source.
   """
   let generator: File! {
-    BloodToolchain().container
-      .withDirectory("/src", currentModule.source.directory("codegen").filter(include: ["*.blood"], exclude: ["*_tests.blood"]))
+    let source = currentModule.source.directory("codegen")
+    let read = source.glob("*.blood").filter { path => path.hasSuffix("_tests.blood") == false }
+    BloodFiles(source: source, paths: read).addTo(BloodToolchain().container, "/src")
       .withExec(["blood", "build", "--dev", "-o", "/out/codegen"], disableDaggerInDagger: true)
       .file("/out/codegen")
+      .sync(keyByContent: true)
   }
 
   let base: Container! {
