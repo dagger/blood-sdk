@@ -7,10 +7,10 @@ Write [Dagger](https://dagger.io) modules in [Blood](https://blood-lang.org), an
 
 ## Quick start
 
-At the root of a Git repository, with this directory copied to `./blood-sdk`. Blood itself isn't needed: it runs in containers.
+At the root of a Git repository. Blood itself isn't needed: it runs in containers.
 
 ```sh
-dagger module install ./blood-sdk
+dagger module install github.com/dagger/blood-sdk
 dagger module init blood --name ci-tools -y
 dagger api call ci-tools container with-exec --args=pwd stdout
 ```
@@ -141,7 +141,7 @@ In the scope's `settings` in `dagger.toml`, or as options of `dagger module init
 
 - Interfaces and collections of the module's own aren't supported. Neither are calls of a module to its own API.
 - Integers are `i64`. A parameter with a default comes after those without, as in all of Blood.
-- Linux arm64 is wired up and untested. Installing the SDK by a Git address is untested.
+- Linux arm64 is wired up and untested.
 - A trait with a method named `decode` makes Blood 0.0.19 check its whole standard library again in every cold build. See [docs/performance.md](docs/performance.md).
 
 ## Working on the SDK
@@ -152,5 +152,5 @@ In the scope's `settings` in `dagger.toml`, or as options of `dagger module init
 | `codegen/` | The generator, in Blood: clients from schemas, a module's dispatcher and types from its source |
 | `sdk/` | The library that modules get, in Blood. `core.gen.blood` comes from `hack/generate-core.py` |
 | `entrypoint/` | What builds and runs a module, in Dang |
-| `e2e/run.py` | Uses the SDK through the `dagger` CLI as this page does, and writes [`e2e/report.md`](e2e/report.md) |
+| `e2e/run.py` | Uses the SDK through the `dagger` CLI as this page does, and writes [`e2e/report.md`](e2e/report.md). `--sdk github.com/dagger/blood-sdk@<ref>` tests what is published instead of the checkout |
 | `bench/run.py` | Compares the SDK with the Go and Ruby SDKs |

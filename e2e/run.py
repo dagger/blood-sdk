@@ -2,14 +2,21 @@
 """Runs the SDK as a user does, through the dagger CLI, in a workspace it makes, and writes what
 it saw to e2e/report.md. It needs the dagger CLI, git, an engine and the network, and no Blood.
 
-usage: e2e/run.py [--keep]    TMPDIR chooses where the workspace goes; --keep leaves it there.
+usage: e2e/run.py [--sdk ADDRESS] [--keep]
+
+--sdk installs the SDK from an address, such as github.com/dagger/blood-sdk@main, instead of this
+checkout. TMPDIR chooses where the workspace goes, and --keep leaves it there.
 """
-import datetime, os, pathlib, re, shutil, subprocess, sys, tempfile, time
+import argparse, datetime, os, pathlib, re, shutil, subprocess, sys, tempfile, time
 
 SDK = pathlib.Path(__file__).resolve().parent.parent
 FIXTURES = SDK / "e2e/fixtures"
 HELLO = "github.com/shykes/daggerverse/hello@v0.3.0"
 HUMANIZE = 'Dep { name: "humanize", source: .Git { url: "https://github.com/infinitytmbots/humanize.blood.git", tag: "v0.1.0" }, caps: [] }'
+options = argparse.ArgumentParser(description="End-to-end run of the Blood SDK")
+options.add_argument("--sdk", default="./blood-sdk")
+options.add_argument("--keep", action="store_true")
+options = options.parse_args()
 rows = []
 
 
@@ -47,10 +54,11 @@ def processes(run):
 ws = pathlib.Path(tempfile.mkdtemp(prefix="blood-sdk-e2e-"))
 mods = ws / ".dagger/modules"
 subprocess.run(["git", "init", "-q", ws], check=True)
+# The checkout is also the files that the modules' functions read.
 shutil.copytree(SDK, ws / "blood-sdk", symlinks=True, ignore=shutil.ignore_patterns(".git", ".blood", "e2e"))
 
 # ── Install the SDK and create a module ──────────────────────────────────────────────────────
-check("install the SDK by path", dagger("module", "install", "./blood-sdk"), "Installed module")
+check(f"install the SDK from {options.sdk}", dagger("module", "install", options.sdk), "Installed module")
 check("create a module", dagger("module", "init", "blood", "--name", "ci-tools", "-y"), "Automatically installed")
 check("list its functions", dagger("api", "functions", "ci-tools"), "Finds the lines of the source that match a pattern.")
 check("call a function that returns a container", call("ci-tools", "container", "with-exec", "--args=pwd", "stdout"), "/src", exact=True)
@@ -159,13 +167,13 @@ check("run it", call(*tools, "--args=blood,run", "stdout"), "hello, plain!")
 
 passed = sum(1 for r in rows if r[0])
 version = dagger("version").stdout.split()[1]
-report = [f"# End-to-end report\n\n{passed} of {len(rows)} passed on {datetime.date.today()}, with Dagger {version} and Blood 0.0.19.",
+report = [f"# End-to-end report\n\n{passed} of {len(rows)} passed on {datetime.date.today()}, with the SDK from `{options.sdk}`, Dagger {version} and Blood 0.0.19.",
           "Run `e2e/run.py` to repeat it. The times are of whole CLI commands on one machine.\n",
           "| | What | Expected output | Time |", "|---|---|---|---|"]
 report += [f"| {'✔' if ok else '✘'} | {what} | {'`' + want.replace('|', chr(92) + '|') + '`' if want else ''} | {f'{s:.1f}s' if s else ''} |" for ok, what, want, s in rows]
 (SDK / "e2e/report.md").write_text("\n".join(report) + "\n")
 print(f"\n{passed} of {len(rows)} passed; see e2e/report.md")
-if "--keep" in sys.argv:
+if options.keep:
     print("workspace:", ws)
 else:
     shutil.rmtree(ws, ignore_errors=True)
