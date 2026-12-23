@@ -162,7 +162,8 @@ type BloodSdk {
   """
   let binding(ws: Workspace!, client: ModuleSource!): [String!]! {
     if (client.kind != GIT_SOURCE or inWorkspace(ws, client)) {
-      ["/" + normalizePath(client.sourceRootSubpath).trimPrefix("."), ""]
+      let path = normalizePath(client.sourceRootSubpath)
+      [if (path == ".") { "/" } else { "/" + path }, ""]
     } else if (client.pin == "") {
       raise "the client " + client.asString + " has no pinned commit: add it with dagger module client add, which pins it"
     } else {

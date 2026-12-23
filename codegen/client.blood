@@ -120,8 +120,9 @@ priv fn render_enum(mut c: Client, t: Type) {
     let lib = c.lib()
     c.text(doc(t.doc, ""))
     c.line("@derive(Copy, Eq)\npub enum $name {")
-    // A member that only spells another one is left out.
-    let members = [m.clone() for m in t.members if !has_directive(m.directives, "enumValue")]
+    // The directive gives a member's value: one with the name of another member only spells that one.
+    let names = [m.name.clone() for m in t.members]
+    let members = [m.clone() for m in t.members if !names.contains(directive_text(m.directives, "enumValue", "value")) || directive_text(m.directives, "enumValue", "value") == m.name]
     for m in members {
         c.text(doc(m.doc, "    "))
         c.line("    ${escaped(pascal(m.name))}")

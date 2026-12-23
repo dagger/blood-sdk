@@ -431,6 +431,11 @@ priv fn function_def(m: Module, f: Function, name: str, returned: str, method: b
     let notes = read_notes(f.doc)
     if !notes.text.is_empty() { out.push("            .withDescription(${json(notes.text)})\n") }
     for p in notes.pragmas {
+        // What the engine requires of each, said where the function is.
+        let returned_name = if f.returns is .Some(w) { w.text() } else { "()" }
+        if p.0 == "check" && returned_name != "()" { fail refused("${f.at}: a check returns nothing and fails when it finds a problem: ${f.owner}.${f.name} returns $returned_name") }
+        if p.0 == "generate" && returned_name != "dagger.Changeset" { fail refused("${f.at}: a generator returns a dagger.Changeset: ${f.owner}.${f.name} returns $returned_name") }
+        if p.0 == "up" && returned_name != "dagger.Service" { fail refused("${f.at}: a function that `dagger start` runs returns a dagger.Service: ${f.owner}.${f.name} returns $returned_name") }
         if p.0 == "check" { out.push("            .withCheck\n") }
         else if p.0 == "generate" { out.push("            .withGenerator\n") }
         else if p.0 == "up" { out.push("            .withUp\n") }

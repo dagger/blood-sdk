@@ -1,0 +1,152 @@
+/// Every kind of value a function takes and returns.
+namespace types_test
+
+/// How loud a greeting is.
+@derive(Copy, Eq)
+pub enum Volume {
+    /// Barely heard.
+    Quiet
+    Loud
+}
+
+@derive(Show)
+pub struct TooLoud { pub level: i64 }
+
+/// A person.
+pub struct Person {
+    pub name: str
+    priv secret: Option<i64> = .None
+}
+
+/// Shouts.
+pub fn Person.shout(p: Person, times: i64 = 1) -> str { "${p.name.clone()} x $times ${p.secret ?? 7}" }
+
+/// The main object.
+///
+/// With more text and "quotes".
+pub struct TypesTest {
+    /// The greeting to use.
+    pub greeting: str = "hello"
+    pub tags: Vec<str> = []
+    pub volume: Volume = .Loud
+}
+
+pub fn TypesTest.new(greeting: str = "hi \"you\"", volume: Volume = .Quiet) -> TypesTest {
+    TypesTest { greeting: greeting.clone(), tags: ["a", "b"], volume }
+}
+
+/// Says hello.
+///
+/// +cache="10s"
+pub fn TypesTest.hello(
+    m: TypesTest,
+    // Who to greet.
+    name: str,
+    maybe: Option<i64> = .None,
+    level: i64 = 3,
+) -> str fails { TooLoud } {
+    if level > 10 { fail TooLoud { level } }
+    let v = if m.volume is .Loud { "LOUD" } else { "quiet" }
+    "${m.greeting}, $name $v ${maybe ?? -1} $level ${std.text.join(m.tags, "+")}"
+}
+
+/// Runs a container.
+pub fn TypesTest.container_echo(m: TypesTest, string_arg: str = "x") -> dagger.Container {
+    dagger.container().from("alpine:3.22").with_exec(["echo", string_arg.clone(), m.greeting.clone()])
+}
+
+pub fn TypesTest.grep_dir(
+    m: TypesTest,
+    // The directory to search.
+    // +default_path="/"
+    // +ignore=["**/node_modules", ".git"]
+    directory_arg: dagger.Directory,
+    pattern: str,
+) -> str needs { dagger.Engine } fails { dagger.Error } {
+    let _ = m
+    dagger.container().from("alpine:3.22").with_mounted_directory("/mnt", directory_arg).with_workdir("/mnt").with_exec(["grep", "-R", pattern.clone(), "."]).stdout()?
+}
+
+pub fn TypesTest.people(m: TypesTest, names: Vec<str>) -> Vec<Person> {
+    let _ = m
+    [Person { name: n.clone() } for n in names]
+}
+
+/// A function that is no part of the API.
+fn helper(x: str) -> str { "}{ ${x.replace("a", "}")}" }
+priv const X: str = r#"}} " {{"#
+test "x" { assert helper("a") == "}{ }" }
+pub fn TypesTest.last(m: TypesTest) -> str { "${m.greeting}${helper("z")}${X}" }
+pub fn TypesTest.nothing(m: TypesTest) needs { std.sys.Stdio } fails { std.sys.IoError, dagger.Error } { let _ = m; std.sys.Stdio.write_out("log line\n")? }
+
+/// Fails with what a failed exec says.
+pub fn TypesTest.fail_exec(m: TypesTest) -> str needs { dagger.Engine } fails { dagger.Error } {
+    let _ = m
+    dagger.container().from("alpine:3.22").with_exec(["sh", "-c", "echo oh no >&2; exit 7"]).stdout()?
+}
+
+/// Reads a failed exec's exit code.
+pub fn TypesTest.exit_code(m: TypesTest) -> i64 needs { dagger.Engine } fails { dagger.Error } {
+    let _ = m
+    let r = try dagger.container().from("alpine:3.22").with_exec(["sh", "-c", "echo oh no >&2; exit 7"]).stdout()
+    if r is .Err(e) { return e.exit_code() ?? -1 }
+    0
+}
+
+pub fn TypesTest.fail_own(m: TypesTest) -> str fails { dagger.Error } { let _ = m; fail dagger.error("no \"Dockerfile\" here") }
+
+/// Crashes.
+pub fn TypesTest.crash(m: TypesTest, at: i64 = 9) -> str { m.tags[at.to_u64()].clone() }
+
+pub fn TypesTest.louder(m: TypesTest, by: Volume, all_of: Vec<Volume> = []) -> TypesTest {
+    TypesTest { greeting: m.greeting.clone(), tags: ["n${all_of.len()}"], volume: by }
+}
+
+pub fn TypesTest.add(m: TypesTest, a: i64, b: f64, c: bool = true) -> f64 { let _ = m; if c { a.to_f64() + b } else { 0.0 } }
+
+pub fn TypesTest.maybe_file(m: TypesTest, there: bool = false) -> Option<dagger.File> {
+    let _ = m
+    if there { .Some(dagger.directory().with_new_file("a", "contents of a").file("a")) } else { .None }
+}
+
+pub fn TypesTest.files(m: TypesTest) -> Vec<dagger.File> { let _ = m; [dagger.directory().with_new_file("f$i", "x$i").file("f$i") for i in 0..3u64] }
+
+pub fn TypesTest.read_all(m: TypesTest, dirs: Vec<dagger.Directory>, secret: Option<dagger.Secret> = .None, platform: Option<dagger.Platform> = .None) -> Vec<str> needs { dagger.Engine } fails { dagger.Error } {
+    let _ = m
+    let out: Vec<str> = []
+    for d in dirs { out.push(std.text.join(d.entries()?, ",")) }
+    if secret is .Some(s) { out.push("secret of ${s.plaintext()?.len()}") }
+    if platform is .Some(p) { out.push(p.value.clone()) }
+    out
+}
+
+/// Runs two pipelines at the same time.
+pub fn TypesTest.both(m: TypesTest) -> str needs { dagger.Engine, std.tasks.Tasks } fails { dagger.Error } {
+    let _ = m
+    let c = dagger.container().from("alpine:3.22")
+    let r = all { c.with_exec(["echo", "-n", "one"]).stdout()?, c.with_exec(["echo", "-n", "two"]).stdout()? }
+    "${r.0} ${r.1}"
+}
+
+/// A web server.
+///
+/// +up
+pub fn TypesTest.web(m: TypesTest) -> dagger.Service {
+    let _ = m
+    dagger.container().from("nginx:alpine").with_exposed_port(80).as_service()
+}
+
+pub fn TypesTest.fetch(m: TypesTest) -> str needs { dagger.Engine } fails { dagger.Error } {
+    dagger.container().from("alpine:3.22").with_service_binding("web", m.web()).with_exec(["wget", "-qO-", "http://web"]).stdout()?
+}
+
+/// Writes a file.
+///
+/// +generate
+pub fn TypesTest.stamp(m: TypesTest, ws: dagger.Workspace) -> dagger.Changeset { let _ = m; ws.with_new_file("/stamp.txt", "stamped\n").changes(from: .Some(ws.clone())) }
+
+/// +check
+pub fn TypesTest.passes(m: TypesTest) needs { dagger.Engine } fails { dagger.Error } { let _ = m; let _ = dagger.container().from("alpine:3.22").with_exec(["true"]).sync()? }
+
+/// +cache=never
+pub fn TypesTest.random(m: TypesTest) -> str needs { std.sys.Clock } { let _ = m; "${std.sys.Clock.now()}" }
