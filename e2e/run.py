@@ -10,7 +10,7 @@ SDK = pathlib.Path(__file__).resolve().parent.parent
 FIXTURES = SDK / "e2e/fixtures"
 HELLO = "github.com/shykes/daggerverse/hello@v0.3.0"
 HUMANIZE = 'Dep { name: "humanize", source: .Git { url: "https://github.com/infinitytmbots/humanize.blood.git", tag: "v0.1.0" }, caps: [] }'
-rows, failed = [], []
+rows = []
 
 
 def dagger(*args, cwd=None, env=None):
@@ -21,14 +21,17 @@ def dagger(*args, cwd=None, env=None):
     return r
 
 
+def expect(what, ok, saw="", seconds=0.0):
+    rows.append((ok, what, saw.replace("\n", " ⏎ ")[:90], seconds))
+    print(f"{'ok  ' if ok else 'FAIL'} {seconds:6.2f}s  {what}  {'' if ok else saw}", flush=True)
+
+
 def check(what, run, want="", code=0, exact=False):
     """A command, the text its output must have, and its exit status: a number, or a set."""
     out = run.stdout.strip() if exact else run.text
     ok = run.returncode in (code if isinstance(code, set) else {code}) and (out == want if exact else want in out)
-    rows.append((ok, what, want.replace("\n", " ⏎ ")[:90], run.seconds))
-    print(f"{'ok  ' if ok else 'FAIL'} {run.seconds:6.2f}s  {what}", flush=True)
+    expect(what, ok, want, run.seconds)
     if not ok:
-        failed.append(what)
         print(f"     want {code} {want!r}\n     got  {run.returncode} {run.text[-1500:]}")
 
 
@@ -62,7 +65,7 @@ with open(ci / "main.blood", "a") as f:
 manifest = (ci / "package.blood").read_text()
 (ci / "package.blood").write_text(manifest.replace('Dep { name: "dagger" }\n', f'Dep {{ name: "dagger" }}\n        {HUMANIZE}\n'))
 check("add a Blood package from GitHub", dagger("generate", "-y"))
-rows.append(("LockedDep" in (ci / "package.lock").read_text(), "package.lock pins the package", "LockedDep", 0.0))
+expect("package.lock pins the package", "LockedDep" in (ci / "package.lock").read_text())
 check("one function uses both", call("ci-tools", "greet"), "HELLO, BLOOD!!!!!! (18 KB)", exact=True)
 
 # ── Values, errors and state ─────────────────────────────────────────────────────────────────
@@ -81,6 +84,7 @@ for what, args, want in [
     ("a function of each object, and hidden state", ["people", "--names=a,b", "shout", "--times", "3"], "a x 3 7\nb x 3 7"),
     ("integers and floats", ["add", "--a", "2", "--b", "1.5"], "3.5"),
     ("a boolean set to false", ["add", "--a", "2", "--b", "1.5", "--c=false"], "0"),
+    ("a boolean as a result", ["flip", "--on"], "false"),
     ("a container as a result", ["container-echo", "--string-arg", "hey", "stdout"], 'hey hi "you"'),
     ("an object that is there", ["maybe-file", "--there", "contents"], "contents of a"),
     ("an object that isn't", ["maybe-file"], "null"),
@@ -99,13 +103,13 @@ check("an error the module makes", call(T, "fail-own"), 'no "Dockerfile" here', 
 check("a failed exec keeps its exit code and output", call(T, "fail-exec"), "oh no", code=7)
 check("a crash says where", call(T, "crash"), "bounds_check", code={1, 101})
 a, b = call(T, "random"), call(T, "random")
-rows.append((a.stdout != b.stdout, "+cache=never runs on every call", "", a.seconds + b.seconds))
+expect("+cache=never runs on every call", a.stdout != b.stdout, seconds=a.seconds + b.seconds)
 
 # ── Checks and generators ────────────────────────────────────────────────────────────────────
 check("a check passes", dagger("check", "dag://#TypesTest.passes"), "1 passed")
 check("a generator's file is missing", dagger("check", "dag://#TypesTest.stamp.stale"), "generated files are not up to date", code=1)
 check("the generator writes it", dagger("generate", "-y", "dag://#TypesTest.stamp"))
-rows.append(((ws / "stamp.txt").read_text() == "stamped\n", "the file is there", "stamped", 0.0))
+expect("the file is there", (ws / "stamp.txt").read_text() == "stamped\n")
 check("what the SDK generated is up to date", dagger("check", "dag://#WorkspaceSDK.generate.stale"), "passed")
 
 # ── A Blood module that uses another ─────────────────────────────────────────────────────────
@@ -114,17 +118,21 @@ check("add the local module to it", dagger("module", "client", "add", "../types-
 with open(mods / "caller/main.blood", "a") as f:
     f.write("\n" + (FIXTURES / "caller/append.blood").read_text())
 check("generate it", dagger("generate", "-y", "dag://#WorkspaceSDK.generate"))
-check("objects, enums and lists cross modules", call("caller", "relay", "--name", "Joe"), "ahoy, Joe LOUD -1 5 a+b / ann x 2 7, ben x 2 7 / QUIET / x1 / ./x:beta", exact=True)
+check("objects, enums and lists cross modules", call("caller", "relay", "--name", "Joe"), "ahoy, Joe LOUD -1 5 a+b / ann x 2 7, ben x 2 7 / QUIET / 0.0 / x1 / ./x:beta", exact=True)
 
 # ── What an edit costs ───────────────────────────────────────────────────────────────────────
+# The engine keeps the results of earlier runs, so each run edits differently.
+mark = f"oh dear {time.time_ns()}"
 trace = ["-vvv", "--debug", "--progress=plain", "api", "call", T, "volume"]
 dagger(*trace)
-(mods / "types-test/README.md").write_text("notes\n")
+(mods / "types-test/README.md").write_text(mark)
 readme = dagger(*trace)
-types.write_text(types.read_text().replace("oh no", "oh dear"))
+types.write_text(types.read_text().replace("oh no", mark))
 edit = dagger(*trace)
-rows.append((edit.returncode == readme.returncode == 0 and processes(edit) == processes(readme) + 1, "an edit builds the module, and one of another file does not", f"{processes(edit)} and {processes(readme)} processes", edit.seconds))
-check("an edited body runs without generating", call(T, "fail-exec"), "oh dear", code=7)
+expect("an edit builds the module, and one of another file does not",
+       edit.returncode == readme.returncode == 0 and processes(edit) == processes(readme) + 1,
+       f"{processes(edit)} and {processes(readme)} processes", edit.seconds)
+check("an edited body runs without generating", call(T, "fail-exec"), mark, code=7)
 good = types.read_text()
 types.write_text(good.replace("add(m: TypesTest, a: i64", "add(m: TypesTest, a: str"))
 check("a changed signature asks for generating", call(T, "volume"), "run dagger generate after changing them", code=1)

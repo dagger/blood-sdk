@@ -1,0 +1,19 @@
+namespace bench_blood
+
+pub struct BenchBlood { pub count: i64 = 0 }
+
+pub fn BenchBlood.tick(m: BenchBlood, by: i64) -> BenchBlood { BenchBlood { count: m.count + by } }
+
+/// n API calls, one after the other.
+pub fn BenchBlood.calls(m: BenchBlood, n: i64, salt: str) -> i64 needs { dagger.Engine } fails { dagger.Error } {
+    let total = m.count
+    for i in 0..n.to_u64() { total += dagger.directory().with_new_file("f", "$salt EDIT $i").file("f").contents()?.len().to_i64() }
+    total
+}
+
+/// One API call with n objects as arguments.
+pub fn BenchBlood.fan(m: BenchBlood, n: i64, salt: str) -> i64 needs { dagger.Engine } fails { dagger.Error } {
+    let d = dagger.directory()
+    for i in 0..n.to_u64() { d = d.with_directory("d$i", dagger.directory().with_new_file("f", "$salt $i")) }
+    m.count + d.entries()?.len().to_i64()
+}

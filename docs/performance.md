@@ -1,0 +1,79 @@
+# Performance
+
+What makes modules on this SDK quick, which ideas come from the recent work on [dagger/go](https://github.com/dagger/go), [dagger/rust](https://github.com/dagger/rust) and the Go and Ruby SDKs, and what didn't carry over.
+
+All numbers are from one laptop (i7-1370P, 20 threads) that was also in use. Compare the numbers of one row, not of two.
+
+## Against the Go and Ruby SDKs
+
+`bench/run.py 11`, the same small module in each language, with the SDKs taking turns:
+
+Median of 11 rounds (fastest), in ms.
+
+| | Blood | Go | Ruby |
+|---|---|---|---|
+| call a function | 47.7 (40.8) | 57.2 (50.9) | 312.6 (280.9) |
+| one API request, of 200 | 2.6 (2.1) | 2.9 (2.6) | 3.7 (3.4) |
+| a request with 90 object arguments | 534.7 (472.2) | 567.9 (468.8) | 832.4 (734.2) |
+| edit a function's body and call it, with the CLI | 1743.6 (1376.6) | 3376.9 (3101.6) | 1581.2 (1351.2) |
+| call it again, with the CLI | 812.5 (590.4) | 1437.1 (1112.1) | 1121.9 (942.9) |
+
+From an engine with nothing cached to the first result (install, init, first call; one run each, so mostly the network's speed): Blood 66 s, Ruby 119 s, Go 354 s.
+
+## What a call costs
+
+| | Before | After |
+|---|---|---|
+| Definitions Blood checks in a cold build | 3,923 | 75 |
+| CPU time of that build | 25 s | 9 s |
+| Compile time after an edit, without and with the store | 2.3–3.0 s | 0.5–0.9 s |
+| `generateScope` after an edit | 7.9 s | 0.6 s |
+| Engine requests per call | 49 | 15 |
+| Engine requests per call, module of 82 files | 183 | 15 |
+| Time per call, module of 82 files | 384 ms | 72 ms |
+
+## Ideas that carried over
+
+| Idea | Where it comes from | Here |
+|---|---|---|
+| Key a build by the content of the files it reads | dagger/go 4beea52, 6d83e7f, 9d03377; dagger/rust `KeyByContent` | `BloodSources`. A part of a module's source is keyed by the whole module, so an exec that mounts it ran again after any edit. An edit of a README or a test now builds nothing |
+| Ask the engine for less, and at once | dagger/go 917e87b, e5a3a6c, fcc8be2 | Every call evaluates the entrypoint, so its requests are paid each time. A build's sources are one patch file, however many they are, and what it needs is asked for side by side |
+| Compile incrementally on a cache volume | dagger/rust 5185444, cf4bd72 | Blood's store is on a volume per module. Like rustc's, it holds up to builds that share it: two at once and builds killed midway gave right results. The build drops Blood's record of file times, which mean nothing across containers, and replaces a store Blood can't read |
+| Don't optimize what doesn't need it | dagger/rust cf4bd72 builds its helpers at `opt-level=1` | Modules and the generator build with `--dev`. A call takes the same time as with `--release` (46.6 and 46.5 ms). The generator takes 7–11 s of CPU to build, instead of 44–53 s |
+| Load types without running the module | Go and Ruby SDKs | The entrypoint has the types as literals. It has no source positions, so moving a function doesn't make generated files stale |
+| Keep connections to the engine | go-sdk 23a3091 | 1.30 instead of 1.46 ms for the cheapest request. Hard to see in a real call |
+| Remember an object's ID | go-sdk 23a3091 | By the text of its query, but for fields the engine evaluates on each use |
+| Ask for the IDs of arguments together | dagger/go e5a3a6c | Blood's traits can't have effects, so encoding a value only notes which IDs it needs, and one request gets them all: 505 instead of 592 ms for 90 objects |
+| One image, by digest | dagger/go 9728c45, 4dd8528 | Modules build and run on the same Debian image |
+| Let the engine build ahead | dagger/go 39a913f | The entrypoint declares `prebuild` and `runtimeImage` |
+| Fetch dependencies by the lock alone | dagger/go d3ff71d | `blood pkg fetch` reads only the manifests. It is one exec for all packages, not one for each |
+
+## Ideas that didn't
+
+| Idea | Why not |
+|---|---|
+| One exec per package or crate (gobuild, dagger/rust's planner) | Go and Rust can compile a package from its dependencies' export data. Blood has no such command: `blood build` takes a whole program and does its own per-definition caching, which the store volume keeps |
+| No cache volumes (dagger/go be92d99) | It follows from the one above. The cost: an engine without the volume compiles from nothing, about 2–5 s |
+| Pipelining, critical-path scheduling, export-data cutoff | Blood does this inside the compiler, on all cores |
+| Per-test caching, retries and selection | It belongs in a module that tests Blood projects, not in an SDK |
+
+## Tried and dropped
+
+- **A layer that compiles the SDK with a stand-in for the module.** It halved the build after an edit, until the fix below. After it, a build on the layer took 11.5 s of CPU, against 13.4 s without it.
+- **Splitting the core API** into a file and batch per type: no change. Blood compiles only what a program reaches, so the 1,100 functions a module doesn't call are nearly free.
+- **Overlapping the toolchain's downloads:** slower, 29–36 s against 29–31 s. Unpacking Clang takes the time.
+
+## The method named decode
+
+Blood ships proofs of its standard library, so that a program doesn't check it again. With Blood 0.0.19, a program that declares a trait with a method named `decode` loses them:
+
+```blood
+pub trait Wire { fn decode(c: str) -> Self }   // checks 1,220 definitions of std
+pub trait Wire { fn dekode(c: str) -> Self }   // checks 1
+```
+
+The rest of the declaration doesn't matter. The likely reason is that std has a trait with a `decode` of its own, but we didn't look for it in the compiler. The SDK's trait has `from_wire` and `to_wire`. `blood --self-profile build --dev` shows the count, as "checks" in its "query wave" line.
+
+## What is left
+
+Most of a first use is the toolchain: 111 MB of Debian packages and 125 MB of Blood, installed in about 30 s. A published image with both would leave only its download.

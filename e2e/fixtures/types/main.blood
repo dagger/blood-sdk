@@ -104,6 +104,8 @@ pub fn TypesTest.louder(m: TypesTest, by: Volume, all_of: Vec<Volume> = []) -> T
 
 pub fn TypesTest.add(m: TypesTest, a: i64, b: f64, c: bool = true) -> f64 { let _ = m; if c { a.to_f64() + b } else { 0.0 } }
 
+pub fn TypesTest.flip(m: TypesTest, on: bool) -> bool { let _ = m; !on }
+
 pub fn TypesTest.maybe_file(m: TypesTest, there: bool = false) -> Option<dagger.File> {
     let _ = m
     if there { .Some(dagger.directory().with_new_file("a", "contents of a").file("a")) } else { .None }
