@@ -154,3 +154,16 @@ In the scope's `settings` in `dagger.toml`, or as options of `dagger module init
 | `entrypoint/` | What builds and runs a module, in Dang |
 | `e2e/run.py` | Uses the SDK through the `dagger` CLI as this page does, and writes [`e2e/report.md`](e2e/report.md). `--sdk github.com/dagger/blood-sdk@<ref>` tests what is published instead of the checkout |
 | `bench/run.py` | Compares the SDK with the Go and Ruby SDKs |
+| `.dagger/modules/toolchain-image/` | Builds, tests and publishes the image of the Blood toolchain. It is a Blood module on this SDK |
+
+### The toolchain image
+
+`ghcr.io/dagger/blood` has what Blood opens to build a program, for amd64 and arm64: Blood and its standard library, LLVM and LLD, the Clang driver, the C runtime objects and Git, on `debian:trixie-slim`. It doesn't compile C.
+
+```sh
+dagger check 'dag://#ToolchainImage.test'                   # a few minutes: arm64 is emulated on amd64
+dagger api call toolchain-image publish --dry-run           # to a registry that ends with the call
+dagger api call toolchain-image publish                     # with your docker login of ghcr.io
+```
+
+For a new release of Blood, change its version and the two checksums in the module's `main.blood`, and publish. `publish` tests the image first and prints its address with its digest.
