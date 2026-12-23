@@ -33,13 +33,15 @@ pub fn Session.from_env() -> Session needs { std.sys.Env } fails { Error } {
 /// The engine of a session.
 pub layer Engine.Live(move session: Session): Engine needs { std.sys.Net } {
     let known: Shared<Mutex<Map<str, str>>> = Shared.new_mutex<Map<str, str>>(Map.new())
+    let idle: Shared<Mutex<Vec<std.os.Fd>>> = new_idle()
+    defer close_idle(move idle)
 
     fn execute(document: str) -> str fails { Error } {
         let body = std.bytes.Bytes.with_capacity(document.len() + 16)
         body.push_str("{\"query\":")
         std.json.push_str(mut body, document)
         body.push_str("}")
-        let reply = post(session, body)?
+        let reply = post(session, idle, body)?
         read_response(reply)?
     }
 

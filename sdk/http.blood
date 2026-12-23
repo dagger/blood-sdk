@@ -1,66 +1,119 @@
-/// The HTTP/1.1 the session speaks: one POST at a time to the engine's own port on this machine.
+/// The HTTP/1.1 the session speaks: queries posted to the engine's own port on this machine.
 namespace dagger
 
-priv fn post(session: Session, body: std.bytes.Bytes) -> std.bytes.Bytes needs { std.sys.Net } fails { Error } {
-    exchange(session, body) catch {
-        std.sys.IoError { kind, .. } => fail error("the connection to the engine failed: ${io_text(kind)}")
-        e => fail e
+/// The engine's answer to one request.
+priv struct Answer { status: str, body: std.bytes.Bytes }
+
+/// Why a request got no answer.
+priv struct Broken { why: str }
+
+/// Connections to the engine with no request on them. Most requests of a module follow another
+/// one, and find its connection here.
+priv fn new_idle() -> Shared<Mutex<Vec<std.os.Fd>>> { Shared.new_mutex<Vec<std.os.Fd>>(Vec.new_linear<std.os.Fd>()) }
+
+priv fn close_idle(move idle: Shared<Mutex<Vec<std.os.Fd>>>) needs { std.sys.Net } {
+    Shared.release_mutex_with(move idle) { move fds =>
+        Vec.drain_with(move fds) { move fd => std.sys.Net.close_quiet(move fd) }
     }
 }
 
-priv fn exchange(session: Session, body: std.bytes.Bytes) -> std.bytes.Bytes needs { std.sys.Net } fails { Error, std.sys.IoError } {
-    let addr = std.sys.SocketAddr.V4 { ip: std.sys.Ipv4Addr.LOCALHOST, port: session.port }
-    let fd = std.sys.Net.connect(addr, .None)?
-    defer std.sys.Net.close_quiet(move fd)
-    let head: str = "POST /query HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nConnection: close\r\n"
+priv fn take_idle(idle: Shared<Mutex<Vec<std.os.Fd>>>) -> Option<std.os.Fd> {
+    Shared.with_mutex(idle) { mut fds => (try fds.pop_linear()).ok() }
+}
+
+priv fn keep(idle: Shared<Mutex<Vec<std.os.Fd>>>, move fd: std.os.Fd) {
+    Shared.with_mutex(idle) { mut fds => fds.push_linear(move fd) }
+}
+
+/// The body of the engine's answer to a query.
+priv fn post(session: Session, idle: Shared<Mutex<Vec<std.os.Fd>>>, body: std.bytes.Bytes) -> std.bytes.Bytes needs { std.sys.Net } fails { Error } {
+    let head: str = "POST /query HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\n"
     head.push("Authorization: Basic ${basic(session.token)}\r\n")
     if !session.traceparent.is_empty() { head.push("traceparent: ${session.traceparent}\r\n") }
     head.push("Content-Length: ${body.len()}\r\n\r\n")
-    std.sys.Net.send(fd, head)?
-    std.sys.Net.send(fd, body)?
+
+    let kept = take_idle(idle)
+    if move kept is .Some(fd) {
+        let tried = try exchange(fd, head, body)
+        if tried is .Ok(answer) {
+            keep(idle, move fd)
+            return body_of(answer)?
+        }
+        // The engine can have closed the connection since its last answer. Asking again is safe:
+        // the API caches each call by its inputs.
+        std.sys.Net.close_quiet(move fd)
+    }
+    let fd = std.sys.Net.connect(std.sys.SocketAddr.V4 { ip: std.sys.Ipv4Addr.LOCALHOST, port: session.port }, .None) catch {
+        std.sys.IoError { kind, .. } => fail error("cannot connect to the engine: ${io_text(kind)}")
+    }
+    let last = try exchange(fd, head, body)
+    match last {
+        .Ok(answer) => {
+            keep(idle, move fd)
+            body_of(answer)?
+        }
+        .Err(e) => {
+            std.sys.Net.close_quiet(move fd)
+            fail error("the connection to the engine failed: ${e.why}")
+        }
+    }
+}
+
+priv fn body_of(answer: Answer) -> std.bytes.Bytes fails { Error } {
+    if answer.status != "200" && !answer.body.view_of().starts_with(b"{") {
+        fail error("the engine answered ${answer.status}: ${std.text.from_utf8_lossy(answer.body)}")
+    }
+    answer.body.clone()
+}
+
+/// Sends one request and reads its whole answer, which leaves the connection ready for the next.
+priv fn exchange(fd: std.os.Fd, head: str, body: std.bytes.Bytes) -> Answer needs { std.sys.Net } fails { Broken } {
+    let request = std.bytes.Bytes.with_capacity(head.len() + body.len())
+    request.push_str(head)
+    request.push_bytes(body)
+    std.sys.Net.send(fd, request) catch { std.sys.IoError { kind, .. } => fail Broken { why: io_text(kind) } }
 
     let input = std.bytes.Bytes.with_capacity(4096)
     let head_end = loop {
-        if std.sys.Net.recv(fd, mut input)? == 0 { fail error("the engine closed the connection") }
         let at = std.bytes.find(input, 0, input.len(), b"\r\n\r\n")
         if at < input.len() { break at + 4 }
+        receive(fd, mut input)?
     }
     let headers = std.text.from_utf8_lossy(input.view_range(0, head_end))
     input.consume(head_end)
     let status = headers.split(" ").get_cloned(1) ?? ""
-    let length: Option<u64> = .None
+    let length: u64 = 0
     let chunked = false
     for line in headers.lines() {
         let lower = std.text.ascii_lower_str(line)
-        if lower.starts_with("content-length:") { length = (try std.num.parse_u64(lower.replace("content-length:", "").trim())).ok() }
+        if lower.starts_with("content-length:") {
+            length = std.num.parse_u64(lower.replace("content-length:", "").trim()) ?? fail Broken { why: "unreadable header $line" }
+        }
         if lower.starts_with("transfer-encoding:") && lower.contains("chunked") { chunked = true }
     }
-    let out = if chunked { read_chunks(fd, move input)? } else {
-        while length.unwrap_or(std.u64.MAX) > input.len() {
-            if std.sys.Net.recv(fd, mut input)? == 0 { break }
-        }
-        move input
-    }
-    if status != "200" && !out.view_of().starts_with(b"{") {
-        fail error("the engine answered $status: ${std.text.from_utf8_lossy(out)}")
-    }
-    out
+    if chunked { return Answer { status, body: read_chunks(fd, move input)? } }
+    while input.len() < length { receive(fd, mut input)? }
+    Answer { status, body: move input }
 }
 
-priv fn read_chunks(fd: std.os.Fd, move input: std.bytes.Bytes) -> std.bytes.Bytes needs { std.sys.Net } fails { Error, std.sys.IoError } {
+/// Reads what the engine sent next, which must be something.
+priv fn receive(fd: std.os.Fd, mut input: std.bytes.Bytes) needs { std.sys.Net } fails { Broken } {
+    let n = std.sys.Net.recv(fd, mut input) catch { std.sys.IoError { kind, .. } => fail Broken { why: io_text(kind) } }
+    if n == 0 { fail Broken { why: "the engine closed it" } }
+}
+
+priv fn read_chunks(fd: std.os.Fd, move input: std.bytes.Bytes) -> std.bytes.Bytes needs { std.sys.Net } fails { Broken } {
     let out = std.bytes.Bytes.with_capacity(input.len())
     loop {
         let line_end = loop {
             let at = std.bytes.find(input, 0, input.len(), b"\r\n")
             if at < input.len() { break at }
-            if std.sys.Net.recv(fd, mut input)? == 0 { fail error("the engine closed the connection in a response") }
+            receive(fd, mut input)?
         }
-        let size_text = std.text.from_utf8_lossy(input.view_range(0, line_end))
-        let size = parse_hex(size_text) ?? fail error("the engine sent an unreadable chunk size: $size_text")
+        let line = std.text.from_utf8_lossy(input.view_range(0, line_end))
+        let size = parse_hex(line) ?? fail Broken { why: "unreadable chunk size $line" }
         input.consume(line_end + 2)
-        while input.len() < size + 2 {
-            if std.sys.Net.recv(fd, mut input)? == 0 { fail error("the engine closed the connection in a response") }
-        }
+        while input.len() < size + 2 { receive(fd, mut input)? }
         if size == 0 { return out }
         out.push_bytes(input.view_range(0, size))
         input.consume(size + 2)
