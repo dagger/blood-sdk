@@ -60,16 +60,18 @@ type BloodSdk {
     let tree = library.withDirectory("clients", generated.directory("dagger/clients"))
     let files = added
       .filter(exclude: [generatedDir])
-      .withDirectory(generatedDir, if (isModule) { tree.withDirectory("entrypoint", entrypoint(generated)) } else { tree })
+      .withDirectory(generatedDir, tree)
+    let pinned = locked(files)
     let complete = if (isModule) {
-      files
+      pinned
+        .withDirectory(generatedDir + "/entrypoint", entrypoint(pinned, generated))
         .withFile("dagger.gen.blood", generated.file("dagger.gen.blood"))
         .withNewFile("dagger-module.toml", manifest(name))
     } else {
-      files
+      pinned
     }
     # Only what generation changed is written.
-    ws.withChanges(rooted(ws, locked(complete)).changes(rooted(ws, existing)))
+    ws.withChanges(rooted(ws, complete).changes(rooted(ws, existing)))
   }
 
   """
@@ -178,20 +180,43 @@ type BloodSdk {
   }
 
   """
-  The entrypoint the engine loads the module through.
+  The entrypoint the engine loads the module through. files is the scope as generation leaves it, but for the entrypoint.
   """
-  let entrypoint(generated: Directory!): Directory! {
+  let entrypoint(files: Directory!, generated: Directory!): Directory! {
     let source = currentModule.source.directory("entrypoint")
+    let lock = if (files.exists("package.lock")) { ["package.lock"] } else { [] :: [String!]! }
+    let clients = files.glob(generatedDir + "/clients/*.blood")
+    # What the build reads that only generation changes.
+    let known = ["package.blood", "workspace.blood"] + lock + ["dagger/package.blood", "dagger/sdk.gen.blood"] + clients
+    let build = ["blood", "build", if (release) { "--release" } else { "--dev" }, generated.file("entry").contents, "-o"]
+    let selected = known.map { path, i => "      f" + toString(i) + ": source.file(" + JSON.encode(path) + ").sync(keyByContent: true)," } + [
+      "      standIn: source.file(\"dagger/entrypoint/stand-in.txt\").sync(keyByContent: true),",
+      "      dispatcher: source.file(\"dagger.gen.blood\").sync(keyByContent: true),",
+    ]
     let main = source.file("main.dang.tmpl").contents
-      .replace("{{entry}}", JSON.encode(generated.file("entry").contents))
-      .replace("{{release}}", JSON.encode(release))
+      .replace("{{known}}", selected.join("\n"))
+      .replace("{{names}}", (known + ["dagger.gen.blood"]).map { path => JSON.encode(path) }.join(", "))
+      .replace("{{files}}", known.map { path, i => "      .withFile(" + JSON.encode("/src/" + path) + ", known.f" + toString(i) + ")" }.join("\n"))
+      .replace("{{packages}}", if (lock.isEmpty) { "" } else { fetchedPackages(known) })
+      .replace("{{build}}", JSON.encode(build))
       .replace("{{version}}", targetVersion)
     source
       .filter(include: ["*.dang"])
       .withFile("types.dang", generated.file("dagger/entrypoint/types.dang"))
-      .withFile("warm.txt", generated.file("dagger/entrypoint/warm.txt"))
+      .withFile("stand-in.txt", generated.file("dagger/entrypoint/stand-in.txt"))
       .withNewFile("main.dang", main)
       .withNewFile("dang.toml", "dang = \"2.1\"\n\n[imports]\n\n[imports.Dagger]\ndagger = \"" + targetVersion + "\"\n")
+  }
+
+  """
+  The step that adds the packages package.lock pins, fetched by the manifests alone.
+  """
+  let fetchedPackages(known: [String!]!): String! {
+    let manifests = known.map { path, i => {{ path: path, line: "\n        .withFile(" + JSON.encode("/src/" + path) + ", known.f" + toString(i) + ")" }} }
+      .filter { file => ["package.blood", "workspace.blood", "package.lock", "dagger/package.blood"].contains(file.path) }
+    "\n      .withDirectory(\"/root/.cache/blood/pkgs\", withFiles(BloodToolchain().container" +
+      manifests.map { file => file.line }.join("") +
+      ", local.filter { path => path.hasSuffix(\"/package.blood\") })\n        .withExec([\"blood\", \"pkg\", \"fetch\"], disableDaggerInDagger: true)\n        .directory(\"/root/.cache/blood/pkgs\"))"
   }
 
   """
@@ -200,7 +225,6 @@ type BloodSdk {
   let locked(files: Directory!): Directory! {
     let checked = BloodToolchain().container
       .withDirectory("/src", files.filter(include: ["package.blood", "workspace.blood", "package.lock", "dagger/package.blood", "**/package.blood"]))
-      .withWorkdir("/src")
       .withExec(["blood", "pkg", "lock"], expect: ReturnType.ANY, disableDaggerInDagger: true)
     if (checked.exitCode != 0) {
       raise "blood pkg lock failed: " + checked.stderr.trimSpace
@@ -221,7 +245,6 @@ type BloodSdk {
   """
   let generator: File! {
     BloodToolchain().container
-      .withWorkdir("/src")
       .withDirectory("/src", currentModule.source.directory("codegen").filter(include: ["*.blood"], exclude: ["*_tests.blood"]))
       .withExec(["blood", "build", "--dev", "-o", "/out/codegen"], disableDaggerInDagger: true)
       .file("/out/codegen")

@@ -21,8 +21,42 @@ type Entrypoint implements ModuleEntrypoint {
     container(platform: platform ?? defaultPlatform).from(BloodToolchain().image)
   }
 
+  # The module's process, built in layers that change less often than its own
+  # code. Every call evaluates this, so it asks the engine as little as it can:
+  # once, for what generation knows, all of it side by side, and then for each
+  # file of the module.
+  #
+  # Each file is keyed by its content. The source is keyed by the whole module,
+  # so an exec with a part of it would run again for an edit anywhere in it.
   let binary: File! {
-    BloodModuleBuild(source: currentModule.source, entry: {{entry}}, release: {{release}}).binary
+    let source = currentModule.source
+    let known = {{
+{{known}}
+      all: source.glob("**/*.blood"),
+    }}
+    let own = known.all.filter { path =>
+      path.hasPrefix("dagger/") == false and path.hasPrefix(".blood/") == false and path.hasSuffix("_tests.blood") == false and [{{names}}].contains(path) == false
+    }
+    # The module's local packages, whole, as Blood reads a package's files with
+    # its manifest.
+    let packages = own.filter { path => path.hasSuffix("/package.blood") }.map { path => path.trimSuffix("package.blood") }
+    let local = own.filter { path => packages.any { dir => path.hasPrefix(dir) } }
+    # The SDK, the clients and the packages, compiled with a stand-in for the
+    # module: an edit to the module compiles its own code alone.
+    let warm = withFiles(BloodToolchain().container{{packages}}
+{{files}}, local)
+      .withFile("/src/dagger.gen.blood", known.standIn)
+      .withExec({{build}} + ["/tmp/warm"], disableDaggerInDagger: true)
+    withFiles(warm, own.filter { path => local.contains(path) == false })
+      .withFile("/src/dagger.gen.blood", known.dispatcher)
+      .withExec({{build}} + ["/out/module"], disableDaggerInDagger: true)
+      .file("/out/module")
+  }
+
+  let withFiles(ctr: Container!, paths: [String!]!): Container! {
+    paths.reduce(ctr) { found, path =>
+      found.withFile("/src/" + path, currentModule.source.file(path).sync(keyByContent: true))
+    }
   }
 
   pub call(
@@ -41,7 +75,8 @@ type Entrypoint implements ModuleEntrypoint {
     # A failed build stays out of the rescue below, so it fails the call with
     # its own error.
     let built = binary.sync
-    let result = runtimeImage(defaultPlatform)
+    let result = container
+      .from(BloodToolchain().image)
       .withFile("/usr/local/bin/module", built)
       .withMountedDirectory("/src", currentModule.source)
       .withWorkdir("/src")
