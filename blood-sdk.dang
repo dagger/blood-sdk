@@ -82,7 +82,7 @@ type BloodSdk {
   }
 
   """
-  The SDK's library as a scope gets it: one source file, since a module's build reads each file by itself.
+  The SDK's library as a scope gets it, as one generated source file.
   """
   let library: Directory! {
     let source = currentModule.source.directory("sdk")
