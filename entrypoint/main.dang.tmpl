@@ -11,6 +11,10 @@ type Entrypoint implements ModuleEntrypoint {
     ModuleTypes().all
   }
 
+  pub description: String! {
+    ModuleTypes().description
+  }
+
   # What every call runs: the engine builds it ahead of the first one, and a
   # failed build shows as the build's.
   pub prebuild: File! {

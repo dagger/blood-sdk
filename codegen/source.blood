@@ -33,7 +33,8 @@ pub struct Function {
     pub at: str
 }
 
-pub struct Source { pub structs: Vec<Struct>, pub enums: Vec<Enum>, pub functions: Vec<Function>, pub shows: Vec<str> }
+/// `about` holds the comment above each `namespace`, with its name.
+pub struct Source { pub about: Vec<(str, str)>, pub structs: Vec<Struct>, pub enums: Vec<Enum>, pub functions: Vec<Function>, pub shows: Vec<str> }
 
 priv struct Reader { tokens: Vec<Token>, at: u64, file: str }
 
@@ -78,6 +79,7 @@ pub fn read_source(mut s: Source, file: str, text: str) fails { Refused } {
         }
         if take(mut r, "namespace") {
             namespace_ = read_path(mut r)?
+            if !docs.trim().is_empty() { s.about.push((namespace_.clone(), docs.trim())) }
             let _ = take(mut r, ";")
             docs = ""
             continue

@@ -36,12 +36,16 @@ type BloodToolchain {
   let build: String! = """
     #!/bin/sh
     find .blood -name sources.stat -delete
-    blood build "$@"
+    blood build "$@" 2>/tmp/errors
     status=$?
     if [ $status = 2 ]; then
       find .blood -mindepth 1 -delete
-      blood build "$@"
+      blood build "$@" 2>/tmp/errors
       status=$?
+    fi
+    cat /tmp/errors >&2
+    if [ $status != 0 ] && grep -q dagger.gen.blood /tmp/errors; then
+      echo "dagger.gen.blood does not match the module's functions: run dagger generate after changing them" >&2
     fi
     exit $status
     """
