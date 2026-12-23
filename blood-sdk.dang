@@ -157,13 +157,12 @@ type BloodSdk {
         n: found.n + 1,
       }}
     }
-    let read = source.glob("**/*.blood").filter { path =>
-      path.hasPrefix(generatedDir + "/") == false and path.hasPrefix(".blood/") == false and path.hasSuffix("_tests.blood") == false and path.hasSuffix(".gen.blood") == false
-    }
+    let read = BloodSources(source: source, include: ["**/*.blood"], exclude: [generatedDir, "**/*_tests.blood", "**/*.gen.blood"]).patch
     run(
-      BloodFiles(source: source, paths: read).addTo(inputs.ctr, "/module")
+      inputs.ctr
+        .withFile("/tmp/sources.patch", read)
         .withFile("/core-types.json", currentModule.source.file("codegen/core-types.json").sync(keyByContent: true)),
-      [if (isModule) { "module" } else { "clients" }, name, "/module", "/core-types.json", "/out"] + inputs.args,
+      [if (isModule) { "module" } else { "clients" }, name, "/src", "/core-types.json", "/out"] + inputs.args,
     ).directory("/out")
   }
 
@@ -196,46 +195,29 @@ type BloodSdk {
   """
   let entrypoint(files: Directory!, generated: Directory!): Directory! {
     let source = currentModule.source.directory("entrypoint")
-    let lock = if (files.exists("package.lock")) { ["package.lock"] } else { [] :: [String!]! }
-    let clients = files.glob(generatedDir + "/clients/*.blood")
-    # What the build reads that only generation changes.
-    let known = ["package.blood", "workspace.blood"] + lock + ["dagger.gen.blood", "dagger/package.blood", "dagger/sdk.gen.blood"] + clients
     let entry = generated.file("entry").contents
-    let build = ["build-on-store", if (release) { "--release" } else { "--dev" }, entry, "-o", "/out/module"]
-    let selected = known.map { path, i => "      f" + toString(i) + ": source.file(" + JSON.encode(path) + ").sync(keyByContent: true)," }
+    let locks = files.exists("package.lock")
     let main = source.file("main.dang.tmpl").contents
-      .replace("{{known}}", selected.join("\n"))
-      .replace("{{names}}", known.map { path => JSON.encode(path) }.join(", "))
-      .replace("{{files}}", known.map { path, i => "      .withFile(" + JSON.encode("/src/" + path) + ", known.f" + toString(i) + ")" }.join("\n"))
-      .replace("{{packages}}", if (lock.isEmpty) { "" } else { fetchedPackages(known) })
-      .replace("{{build}}", JSON.encode(build))
+      .replace("{{fetch}}", if (locks) { "\n      packages: BloodPackages(source: source).fetched," } else { "" })
+      .replace("{{packages}}", if (locks) { "\n      .withDirectory(\"/root/.cache/blood/pkgs\", parts.packages)" } else { "" })
       .replace("{{store}}", JSON.encode("blood-sdk-store-" + entry.trimSuffix(".dispatch.main")))
+      .replace("{{build}}", JSON.encode(["build-on-store", if (release) { "--release" } else { "--dev" }, entry, "-o", "/out/module"]))
       .replace("{{version}}", targetVersion)
     source
-      .filter(include: ["*.dang"])
+      .filter(include: if (locks) { ["*.dang"] } else { ["toolchain.dang"] })
       .withFile("types.dang", generated.file("dagger/entrypoint/types.dang"))
       .withNewFile("main.dang", main)
       .withNewFile("dang.toml", "dang = \"2.1\"\n\n[imports]\n\n[imports.Dagger]\ndagger = \"" + targetVersion + "\"\n")
   }
 
   """
-  The step that adds the packages package.lock pins, fetched by the manifests alone.
-  """
-  let fetchedPackages(known: [String!]!): String! {
-    let manifests = known.map { path, i => {{ path: path, line: "\n        .withFile(" + JSON.encode("/src/" + path) + ", known.f" + toString(i) + ")" }} }
-      .filter { file => ["package.blood", "workspace.blood", "package.lock", "dagger/package.blood"].contains(file.path) }
-    "\n      .withDirectory(\"/root/.cache/blood/pkgs\", withFiles(BloodToolchain().container" +
-      manifests.map { file => file.line }.join("") +
-      ", own.filter { path => path.hasSuffix(\"/package.blood\") })\n        .withExec([\"blood\", \"pkg\", \"fetch\"], disableDaggerInDagger: true)\n        .directory(\"/root/.cache/blood/pkgs\"))"
-  }
-
-  """
   The files with a package.lock that pins what package.blood asks for.
   """
   let locked(files: Directory!): Directory! {
-    let manifests = files.glob("**/*").filter { path => path == "workspace.blood" or path == "package.lock" or path == "package.blood" or path.hasSuffix("/package.blood") }
-    let checked = BloodFiles(source: files, paths: manifests).addTo(BloodToolchain().container, "/src")
-      .withExec(["blood", "pkg", "lock"], expect: ReturnType.ANY, disableDaggerInDagger: true)
+    let manifests = BloodSources(source: files, include: ["package.lock", "workspace.blood", "**/package.blood"]).patch
+    let checked = BloodToolchain().container
+      .withMountedFile("/tmp/manifests.patch", manifests)
+      .withExec(["sh", "-c", "unpack /tmp/manifests.patch && blood pkg lock"], expect: ReturnType.ANY, disableDaggerInDagger: true)
     if (checked.exitCode != 0) {
       raise "blood pkg lock failed: " + checked.stderr.trimSpace
     }
@@ -254,16 +236,15 @@ type BloodSdk {
   The generator, compiled from the SDK's own source.
   """
   let generator: File! {
-    let source = currentModule.source.directory("codegen")
-    let read = source.glob("*.blood").filter { path => path.hasSuffix("_tests.blood") == false }
-    BloodFiles(source: source, paths: read).addTo(BloodToolchain().container, "/src")
-      .withExec(["blood", "build", "--dev", "-o", "/out/codegen"], disableDaggerInDagger: true)
+    BloodToolchain().container
+      .withMountedFile("/tmp/generator.patch", BloodSources(source: currentModule.source.directory("codegen"), include: ["*.blood"]).patch)
+      .withExec(["sh", "-c", "unpack /tmp/generator.patch && blood build --dev -o /out/codegen"], disableDaggerInDagger: true)
       .file("/out/codegen")
       .sync(keyByContent: true)
   }
 
   let base: Container! {
-    container.from(BloodToolchain().image).withFile("/usr/local/bin/codegen", generator)
+    BloodToolchain().container.withFile("/usr/local/bin/codegen", generator)
   }
 
   """
@@ -271,7 +252,7 @@ type BloodSdk {
   """
   let run(ctr: Container!, args: [String!]!): Container! {
     let ran = ctr
-      .withExec(["sh", "-c", "mkdir -p /out && codegen \"$@\" && chmod -R u=rwX,go=rX /out", "codegen"] + args, expect: ReturnType.ANY, disableDaggerInDagger: true)
+      .withExec(["sh", "-c", "mkdir -p /out && if [ -f /tmp/sources.patch ]; then unpack /tmp/sources.patch; fi && codegen \"$@\" && chmod -R u=rwX,go=rX /out", "codegen"] + args, expect: ReturnType.ANY, disableDaggerInDagger: true)
     if (ran.exitCode != 0) {
       raise ran.stderr.trimSpace
     }

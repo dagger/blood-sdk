@@ -28,6 +28,12 @@ type BloodToolchain {
     ln -s /opt/blood/blood /usr/local/bin/blood
     """
 
+  # Adds the files of a BloodSources patch to the working directory.
+  let unpack: String! = """
+    #!/bin/sh
+    exec git apply --whitespace=nowarn "$1"
+    """
+
   # blood build on a store that outlives the container. The store holds results by
   # the content they come from, and builds can share it at once. Blood tells
   # which files changed by their times and inodes, which mean nothing from one
@@ -35,6 +41,7 @@ type BloodToolchain {
   # 2 when it can't read the store, which a new one replaces.
   let build: String! = """
     #!/bin/sh
+    unpack /tmp/sources.patch || exit 1
     find .blood -name sources.stat -delete
     blood build "$@" 2>/tmp/errors
     status=$?
@@ -57,6 +64,7 @@ type BloodToolchain {
     Dagger.container
       .from(image)
       .withExec(["sh", "-c", install], disableDaggerInDagger: true)
+      .withNewFile("/usr/local/bin/unpack", unpack, permissions: 493)
       .withNewFile("/usr/local/bin/build-on-store", build, permissions: 493)
       .withEnvVariable("BLOOD_CPU", "generic")
       .withEnvVariable("BLOOD_TOOLCHAIN", "local")
@@ -65,33 +73,18 @@ type BloodToolchain {
 }
 
 """
-Files of a directory, each keyed by its content. A module's source or a workspace is keyed as a whole, so an exec that mounts a part of it would run again for an edit anywhere in it.
+Some files of a directory as one file, keyed by their content alone: a patch that adds them to an empty directory, which git apply does. A module's source and a workspace are keyed as a whole, so an exec that mounts a part of one would run again for an edit anywhere in it. Keying each file by its content would take a request for each, on every call of a module.
 """
-type BloodFiles {
+type BloodSources {
   pub source: Directory!
-  pub paths: [String!]!
+  pub include: [String!]!
+  pub exclude: [String!]! = []
 
-  """
-  The files themselves, asked for side by side.
-  """
-  let all: [{{path: String!, file: File!}}!]! {
-    let from = source
-    paths.map { path => BloodFile(source: from, path: path) }.{{ path, file }}
-  }
-
-  """
-  A container with the files in a directory, at their paths.
-  """
-  pub addTo(ctr: Container!, dir: String!): Container! {
-    all.reduce(ctr) { found, entry => found.withFile(dir + "/" + entry.path, entry.file) }
-  }
-}
-
-type BloodFile {
-  pub source: Directory!
-  pub path: String!
-
-  pub file: File! {
-    source.file(path).sync(keyByContent: true)
+  pub patch: File! {
+    source
+      .filter(include: include, exclude: exclude + [".blood", "**/.git"])
+      .changes(from: directory)
+      .asPatch
+      .sync(keyByContent: true)
   }
 }

@@ -25,32 +25,20 @@ type Entrypoint implements ModuleEntrypoint {
     container(platform: platform ?? defaultPlatform).from(BloodToolchain().image)
   }
 
-  # The module's process. Every call evaluates this, so it asks the engine as
-  # little as it can: once for what generation knows, and once for the module's
-  # own files, each time all of them side by side.
-  #
-  # Each file is keyed by its content. The source is keyed by the whole module,
-  # so an exec with a part of it would run again for an edit anywhere in it.
+  # The module's process. Every call evaluates this, so it asks the engine for
+  # as little as it can, and for all of it side by side.
   let binary: File! {
     let source = currentModule.source
-    let known = {{
-{{known}}
-      store: cacheVolume({{store}}),
-      all: source.glob("**/*.blood"),
+    let parts = {{
+      sources: BloodSources(source: source, include: ["**/*.blood", "package.lock"], exclude: ["**/*_tests.blood"]).patch,
+      store: cacheVolume({{store}}),{{fetch}}
     }}
-    let own = known.all.filter { path =>
-      path.hasPrefix(".blood/") == false and path.hasSuffix("_tests.blood") == false and [{{names}}].contains(path) == false
-    }
-    withFiles(BloodToolchain().container{{packages}}
-{{files}}, own)
+    BloodToolchain().container{{packages}}
+      .withMountedFile("/tmp/sources.patch", parts.sources)
       # What Blood compiled before, so that an edit compiles what it changes.
-      .withMountedCache("/src/.blood", known.store)
+      .withMountedCache("/src/.blood", parts.store)
       .withExec({{build}}, disableDaggerInDagger: true)
       .file("/out/module")
-  }
-
-  let withFiles(ctr: Container!, paths: [String!]!): Container! {
-    if (paths.isEmpty) { ctr } else { BloodFiles(source: currentModule.source, paths: paths).addTo(ctr, "/src") }
   }
 
   pub call(
