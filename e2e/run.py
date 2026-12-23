@@ -55,7 +55,7 @@ ws = pathlib.Path(tempfile.mkdtemp(prefix="blood-sdk-e2e-"))
 mods = ws / ".dagger/modules"
 subprocess.run(["git", "init", "-q", ws], check=True)
 # The checkout is also the files that the modules' functions read.
-shutil.copytree(SDK, ws / "blood-sdk", symlinks=True, ignore=shutil.ignore_patterns(".git", ".blood", "e2e"))
+shutil.copytree(SDK, ws / "blood-sdk", symlinks=True, ignore=shutil.ignore_patterns(".git", ".blood", ".dagger", "dagger.toml", "dagger.lock", "e2e"))
 
 # ── Install the SDK and create a module ──────────────────────────────────────────────────────
 check(f"install the SDK from {options.sdk}", dagger("module", "install", options.sdk), "Installed module")

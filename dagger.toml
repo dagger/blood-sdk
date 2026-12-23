@@ -1,0 +1,22 @@
+# Dagger workspace configuration
+# Install modules with: dagger module install <module>
+# Example:
+#   dagger module install dagger.io/linux/wolfi
+
+[modules]
+
+[modules.blood-sdk]
+source = "."
+
+[sdks.blood]
+module = "blood-sdk"
+
+[modules.toolchain-image]
+source = ".dagger/modules/toolchain-image"
+
+[sdks.blood.scopes.".dagger/modules/toolchain-image"]
+is-module = true
+name = "toolchain-image"
+
+[sdks.blood.scopes.".dagger/modules/toolchain-image".settings]
+template = "empty"

@@ -1,0 +1,7 @@
+Package {
+    name: "toolchain_image"
+    entry: "toolchain_image.dispatch.main"
+    deps: [
+        Dep { name: "dagger" }
+    ]
+}

@@ -1,0 +1,82 @@
+/// Builds, tests and publishes the image that Blood modules build with.
+namespace toolchain_image
+
+/// The release of Blood in the image, and the SHA-256 of its archive for each architecture.
+priv const BLOOD: str = "0.0.19"
+priv const AMD64: str = "1ed9c1a22f26a5de04901a0cd2ac4e5dc86fc74dc1151231d30cc01f88a1b9c8"
+priv const ARM64: str = "248d179c4d42c238a05ab8508b5de2c9ee32782290532274e8056393e46d1e90"
+
+/// What the image adds its files to. A module's process runs on it too, so an engine that has
+/// the image has this one. The tools come from Debian as it was on the base image's day.
+priv const BASE: str = "debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979"
+priv const SNAPSHOT: str = "20261218T000000Z"
+
+priv const PLATFORMS: [str; 2] = ["linux/amd64", "linux/arm64"]
+
+pub struct ToolchainImage {}
+
+/// The image for one platform. Nothing in it runs to build it, so any machine builds any platform.
+pub fn ToolchainImage.build(m: ToolchainImage, platform: str = "linux/amd64") -> dagger.Container fails { dagger.Error } {
+    let _ = m
+    let (arch, sum) = if platform == "linux/amd64" { ("amd64", AMD64) } else if platform == "linux/arm64" { ("arm64", ARM64) } else {
+        fail dagger.error("Blood has no release for $platform: use linux/amd64 or linux/arm64")
+    }
+    let base = dagger.container(platform: .Some(dagger.Platform.of(platform))).from(BASE)
+    let files = dagger.container()
+        .from(BASE)
+        .with_mounted_directory("/base", base.rootfs())
+        .with_mounted_file("/assemble.sh", dagger.current_module().source().file("assemble.sh"))
+        .with_exec(["sh", "/assemble.sh", arch.clone(), BLOOD.clone(), sum.clone(), SNAPSHOT.clone()], disable_dagger_in_dagger: true)
+    // The tools change when Debian's do, and Blood with each release: a layer each.
+    base.with_directory("/", files.directory("/out/tools"))
+        .with_directory("/", files.directory("/out/blood"))
+        .with_env_variable("BLOOD_CPU", "generic")
+        .with_env_variable("BLOOD_TOOLCHAIN", "local")
+        .with_workdir("/src")
+        .with_label("org.opencontainers.image.title", "Blood $BLOOD")
+        .with_label("org.opencontainers.image.description", "The Blood toolchain that Dagger modules build with")
+        .with_label("org.opencontainers.image.version", BLOOD)
+        .with_label("org.opencontainers.image.source", "https://github.com/dagger/blood-sdk")
+}
+
+/// The image does what the SDK needs of it, on each platform: it builds programs in both modes,
+/// runs tests, and fetches packages.
+///
+/// +check
+pub fn ToolchainImage.test(m: ToolchainImage) needs { dagger.Engine } fails { dagger.Error } {
+    for platform in PLATFORMS {
+        let _ = m.build(platform)?
+            .with_mounted_directory("/fixture", dagger.current_module().source().directory("testdata"))
+            .with_exec(["sh", "/fixture/test.sh"], disable_dagger_in_dagger: true)
+            .sync() catch {
+                dagger.Error { message, extensions } => fail dagger.Error { message: "on $platform: $message", extensions: extensions.clone() }
+            }
+    }
+}
+
+/// Tests the image, publishes it for every platform, and returns its address with its digest.
+///
+/// +cache=never
+pub fn ToolchainImage.publish(
+    m: ToolchainImage,
+    image: str = "ghcr.io/dagger/blood",
+    // The tag: the release of Blood, unless the caller names another.
+    tag: str = "",
+    // Publish to a registry that ends with the call, to try everything but the credentials.
+    dry_run: bool = false,
+    // The registry's user. Without one, the caller's own login is used, as docker push does.
+    registry_username: str = "",
+    registry_password: Option<dagger.Secret> = .None,
+) -> str needs { dagger.Engine } fails { dagger.Error } {
+    m.test()?
+    let variants: Vec<dagger.Container> = []
+    for platform in PLATFORMS { variants.push(m.build(platform)?) }
+    let version = if tag.is_empty() { BLOOD.clone() } else { tag.clone() }
+    if dry_run {
+        let registry = dagger.container().from("registry:2").with_exposed_port(5000).as_service()
+        return dagger.container().publish("registry.local:5000/blood:$version", platform_variants: variants.clone(), forced_compression: .Some(.Zstd), registry_service: .Some(registry.clone()), protocol: .Some(.Http))?
+    }
+    let publisher = dagger.container()
+    if registry_password is .Some(password) { publisher = publisher.with_registry_auth(image, registry_username, password) }
+    publisher.publish("$image:$version", platform_variants: variants.clone(), forced_compression: .Some(.Zstd))?
+}

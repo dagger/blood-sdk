@@ -1,0 +1,5 @@
+name = "toolchain-image"
+
+[entrypoint]
+kind = "dang"
+source = "./dagger/entrypoint"

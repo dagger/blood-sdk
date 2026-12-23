@@ -1,0 +1,4 @@
+/// The Dagger SDK for Blood: the API client, and the runtime that serves a module's calls.
+Package {
+    name: "dagger"
+}

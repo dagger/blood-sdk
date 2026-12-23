@@ -36,7 +36,7 @@ def main():
     ws = pathlib.Path(tempfile.mkdtemp(prefix="blood-sdk-bench-"))
     run = lambda *a, **kw: subprocess.run(["dagger", *a], cwd=ws, check=True, capture_output=True, text=True, **kw)
     subprocess.run(["git", "init", "-q", ws], check=True)
-    shutil.copytree(SDK, ws / "blood-sdk", symlinks=True, ignore=shutil.ignore_patterns(".git", ".blood", "e2e", "bench"))
+    shutil.copytree(SDK, ws / "blood-sdk", symlinks=True, ignore=shutil.ignore_patterns(".git", ".blood", ".dagger", "dagger.toml", "dagger.lock", "e2e", "bench"))
     for l, ref in {"blood": "./blood-sdk", "go": "dagger.io/sdk/go", "ruby": "dagger.io/sdk/ruby"}.items():
         run("module", "install", ref)
         run("module", "init", l, "--name", "bench-" + l, "--template=empty", "-y")
