@@ -1,0 +1,8 @@
+namespace shared
+
+pub fn greet(name: str) -> str { util.loud("hi $name") }
+
+/// The release of an image, read with the Dagger API of the module that calls this.
+pub fn release_of(image: str) -> str needs { dagger.Engine } fails { dagger.Error } {
+    dagger.container().from(image).file("/etc/alpine-release").contents()?.trim()
+}

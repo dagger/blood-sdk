@@ -128,6 +128,44 @@ with open(mods / "caller/main.blood", "a") as f:
 check("generate it", dagger("generate", "-y", "dag://#WorkspaceSDK.generate"))
 check("objects, enums and lists cross modules", call("caller", "relay", "--name", "Joe"), "ahoy, Joe LOUD -1 5 a+b / ann x 2 7, ben x 2 7 / QUIET / 0.0 / x1 / ./x:beta", exact=True)
 
+# ── Packages that modules share ──────────────────────────────────────────────────────────────
+shutil.copytree(FIXTURES / "shared", ws, dirs_exist_ok=True, ignore=shutil.ignore_patterns("append.blood"))
+check("create another module", dagger("module", "init", "blood", "--name", "publisher", "--template=empty", "-y"))
+sharers = {"ci-tools": "CiTools", "publisher": "Publisher"}
+for module, name in sharers.items():
+    with open(mods / module / "main.blood", "a") as f:
+        f.write((FIXTURES / "shared/append.blood").read_text().replace("{{Object}}", name))
+    package = mods / module / "package.blood"
+    package.write_text(package.read_text().replace('Dep { name: "dagger" }\n', 'Dep { name: "dagger" }\n        Dep { name: "shared", source: .Path { path: "../../../lib/shared" } }\n'))
+check("two modules use a package outside of both", dagger("generate", "-y", "dag://#WorkspaceSDK.generate"))
+for module, name in sharers.items():
+    check(f"{module} calls it, and it uses another package and the Dagger API", call(module, "shared-greeting"), f"hi {name}! 3.21.0", exact=True)
+util = ws / "lib/util/util.blood"
+own = f"?{time.time_ns()}"
+util.write_text(util.read_text().replace("$text!", f"$text{own}"))
+for module, name in sharers.items():
+    check(f"{module} sees an edit of it without generating", call(module, "shared-greeting"), f"hi {name}{own} 3.21.0", exact=True)
+shared_trace = ["-vvv", "--debug", "--progress=plain", "api", "call", "publisher", "shared-greeting"]
+dagger(*shared_trace)
+(ws / "lib/util/README.md").write_text(own)
+(ws / "lib/util/util_tests.blood").write_text('namespace util\ntest "loud" { assert loud("a") != "a" }\n')
+other = dagger(*shared_trace)
+expect("other files beside it run nothing", other.returncode == 0 and processes(other) == 0, f"{processes(other)} processes", other.seconds)
+shutil.copytree(ws / "lib/util", ws / "lib/more")
+(ws / "lib/more/package.blood").write_text('Package { name: "more" }')
+for f in (ws / "lib/more").glob("util*.blood"):
+    f.write_text(f.read_text().replace("namespace util", "namespace more"))
+package = ws / "lib/shared/package.blood"
+package.write_text(package.read_text().replace('Dep { name: "util" }', 'Dep { name: "util" }\n        Dep { name: "more", source: .Path { path: "../more" } }'))
+check("one more package asks for generating", call("publisher", "shared-greeting"), "run dagger generate after changing the packages that it uses", code=1)
+check("generate again", dagger("generate", "-y", "dag://#WorkspaceSDK.generate"))
+check("and it works", call("publisher", "shared-greeting"), f"hi Publisher{own} 3.21.0", exact=True)
+package = mods / "publisher/package.blood"
+linked = package.read_text()
+package.write_text(linked.replace("lib/shared", "lib/nowhere"))
+check("refuse a package that isn't there", dagger("generate", "-y", "dag://#WorkspaceSDK.generate"), "there is no lib/nowhere/package.blood", code=1)
+package.write_text(linked)
+
 # ── What an edit costs ───────────────────────────────────────────────────────────────────────
 # The engine keeps the results of earlier runs, so each run edits differently.
 mark = f"oh dear {time.time_ns()}"
@@ -179,6 +217,11 @@ check("add a client to a plain program", dagger("module", "client", "add", HELLO
 tools = ["blood-sdk", "toolchain", "with-directory", "--path=/src", "--source=tools/app", "with-exec"]
 check("test it without an engine", call(*tools, "--args=blood,test", "combined-output"), "passed=1")
 check("run it", call(*tools, "--args=blood,run", "stdout"), "hello, plain!")
+(app / "workspace.blood").unlink()
+(app / "package.blood").write_text((app / "package.blood").read_text().replace('Dep { name: "dagger" }', 'Dep { name: "dagger" }, Dep { name: "util" }'))
+(ws / "workspace.blood").write_text('Workspace { members: ["lib/*", "tools/app", "tools/app/dagger"] }\n')
+check("generate it as a member of the repository's workspace", dagger("generate", "-y", "dag://#WorkspaceSDK.generate"))
+check("build the repository's workspace", call("blood-sdk", "toolchain", "with-directory", "--path=/src", "--source=.", "with-exec", "--args=blood,build,--dev,app.main,-o,/tmp/app", "combined-output"), "built app.main")
 
 passed = sum(1 for r in rows if r[0])
 version = dagger("version").stdout.split()[1]

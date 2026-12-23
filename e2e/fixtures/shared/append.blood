@@ -1,0 +1,6 @@
+
+/// Uses a package that is outside of the module.
+pub fn {{Object}}.shared_greeting(m: {{Object}}) -> str needs { dagger.Engine } fails { dagger.Error } {
+    let _ = m
+    "${shared.greet("{{Object}}")} ${shared.release_of("alpine:3.21.0")?}"
+}

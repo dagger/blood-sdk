@@ -68,14 +68,17 @@ type BloodSdk {
     let files = added
       .filter(exclude: [generatedDir])
       .withDirectory(generatedDir, tree)
-    let pinned = locked(files)
+    # A program that is no module keeps its own package.lock, which may be that of
+    # a workspace around it: what is generated asks for no package.
     let complete = if (isModule) {
+      let link = linked(ws, files)
+      let pinned = locked(files, link)
       pinned
-        .withDirectory(generatedDir + "/entrypoint", entrypoint(pinned, generated))
+        .withDirectory(generatedDir + "/entrypoint", entrypoint(pinned, generated, link))
         .withFile("dagger.gen.blood", generated.file("dagger.gen.blood"))
         .withNewFile("dagger-module.toml", manifest(name))
     } else {
-      pinned
+      files
     }
     # Only what generation changed is written.
     ws.withChanges(rooted(ws, complete).changes(rooted(ws, existing)))
@@ -193,28 +196,68 @@ type BloodSdk {
   """
   The entrypoint the engine loads the module through. files is the scope as generation leaves it, but for the entrypoint.
   """
-  let entrypoint(files: Directory!, generated: Directory!): Directory! {
+  let entrypoint(files: Directory!, generated: Directory!, link: Link): Directory! {
     let source = currentModule.source.directory("entrypoint")
     let entry = generated.file("entry").contents
     let locks = files.exists("package.lock")
     let main = source.file("main.dang.tmpl").contents
+      .replace("{{outside}}", if (link == null) { "" } else { link.declared })
+      .replace("{{source}}", if (link == null) { "currentModule.source" } else { link.assembled(locks) })
       .replace("{{fetch}}", if (locks) { "\n      packages: BloodPackages(source: source).fetched," } else { "" })
       .replace("{{packages}}", if (locks) { "\n      .withDirectory(\"/root/.cache/blood/pkgs\", parts.packages)" } else { "" })
       .replace("{{namespace}}", JSON.encode(entry.trimSuffix(".dispatch.main")))
       .replace("{{build}}", JSON.encode(["build-on-store", if (release) { "--release" } else { "--dev" }, entry, "-o", "/out/module"]))
       .replace("{{version}}", targetVersion)
     source
-      .filter(include: if (locks) { ["*.dang"] } else { ["toolchain.dang"] })
+      .filter(include: ["toolchain.dang"] + (if (locks) { ["packages.dang"] } else { [] }) + (if (link == null) { [] } else { ["linked.dang"] }))
       .withFile("types.dang", generated.file("dagger/entrypoint/types.dang"))
       .withNewFile("main.dang", main)
       .withNewFile("dang.toml", "dang = \"2.1\"\n\n[imports]\n\n[imports.Dagger]\ndagger = \"" + targetVersion + "\"\n")
   }
 
   """
+  The packages that a module uses from outside its directory, or null.
+  """
+  let linked(ws: Workspace!, files: Directory!): Link {
+    let scope = normalizePath(ws.cwd)
+    let own = files.filter(include: manifestNames, exclude: [generatedDir])
+    # Reading the manifests of a whole repository is for the modules that need it.
+    let leaves = own.glob("**/package.blood").any { path => own.file(path).contents.contains("..") }
+    if (scope == "." or leaves == false) {
+      null
+    } else {
+      # With gitignore, the engine disregards include and loads all of the repository.
+      let manifests = ws
+        .directory("/", include: manifestNames, exclude: ["**/.blood", "**/.git", "**/node_modules"])
+        .withDirectory(scope, files, include: manifestNames)
+      let out = run(
+        base.withMountedFile("/tmp/sources.patch", BloodSources(source: manifests, include: manifestNames).patch),
+        ["link", "/src", scope, "/out"],
+      ).directory("/out")
+      if (out.exists("link.json")) {
+        let found = JSON.decode(out.file("link.json").contents) :: {{path: String!, packages: [{{dir: String!, from: String!, nested: [String!]!}}!]!}}!
+        Link(
+          context: manifests,
+          subpath: scope,
+          path: found.path,
+          packages: found.packages.map { p => BloodLinked(dir: p.dir, nested: p.nested) },
+          paths: found.packages.map { p => p.from },
+          manifest: out.file("workspace.blood").contents,
+        )
+      } else {
+        null
+      }
+    }
+  }
+
+  let manifestNames: [String!]! = ["**/package.blood", "**/workspace.blood"]
+
+  """
   The files with a package.lock that pins what package.blood asks for.
   """
-  let locked(files: Directory!): Directory! {
-    let manifests = BloodSources(source: files, include: ["package.lock", "workspace.blood", "**/package.blood"]).patch
+  let locked(files: Directory!, link: Link): Directory! {
+    let tree = if (link == null) { files } else { link.workspace(files, files.exists("package.lock")).tree }
+    let manifests = BloodSources(source: tree, include: ["package.lock", "workspace.blood", "**/package.blood"]).patch
     let checked = BloodToolchain().container
       .withMountedFile("/tmp/manifests.patch", manifests)
       .withExec(["sh", "-c", "unpack /tmp/manifests.patch && blood pkg lock"], expect: ReturnType.ANY, disableDaggerInDagger: true)
@@ -257,5 +300,60 @@ type BloodSdk {
       raise ran.stderr.trimSpace
     }
     ran
+  }
+}
+
+"""
+The packages that a module uses from outside its directory, and how its entrypoint reads them.
+"""
+type Link {
+  pub context: Directory!
+  pub subpath: String!
+  pub path: String!
+  pub packages: [BloodLinked!]!
+
+  """
+  Where each package is from the module.
+  """
+  pub paths: [String!]!
+  pub manifest: String!
+
+  pub workspace(module: Directory!, locked: Boolean!): BloodWorkspace! {
+    BloodWorkspace(
+      context: context,
+      subpath: subpath,
+      module: module,
+      path: path,
+      packages: packages,
+      manifest: manifest,
+      locked: locked,
+    )
+  }
+
+  """
+  What the entrypoint adds to the files it declares to the engine.
+  """
+  pub declared: String! {
+    packages.map { p, i =>
+      let from = paths[i] ?? "."
+      "\n      .withDirectory(workspace.cwd + " + JSON.encode("/" + from) + ", workspace.directory(" + JSON.encode(from) + ", include: [\"**/*.blood\"], exclude: " + JSON.encode(p.nested + ["**/*_tests.blood", "**/.blood"]) + "))"
+    }.join("")
+  }
+
+  """
+  What the entrypoint builds from.
+  """
+  pub assembled(locked: Boolean!): String! {
+    [
+      "BloodWorkspace(",
+      "  context: currentModule.contextDirectory,",
+      "  subpath: currentModule.sourceSubpath,",
+      "  module: currentModule.source,",
+      "  path: " + JSON.encode(path) + ",",
+      "  packages: [" + packages.map { p => "BloodLinked(dir: " + JSON.encode(p.dir) + ", nested: " + JSON.encode(p.nested) + ")" }.join(", ") + "],",
+      "  manifest: " + JSON.encode(manifest) + ",",
+      "  locked: " + JSON.encode(locked) + ",",
+      ").tree",
+    ].join("\n    ")
   }
 }

@@ -70,6 +70,20 @@ pub fn CiTools.greet(m: CiTools, name: str = "Blood") -> str needs { dagger.Engi
 }
 ```
 
+### Packages of your repository
+
+A module can use a package from anywhere in its repository, and several modules can use the same one. Name its directory in `package.blood`, then run `dagger generate -y`:
+
+```blood
+Dep { name: "shared", source: .Path { path: "../../../lib/shared" } }
+```
+
+Don't add it to the module's `workspace.blood`. The packages that it uses come along: those it names by path, and those it finds by name in the `workspace.blood` around it. Edits to them run at the next call. Generate again after changing which packages are used.
+
+A shared package can use the Dagger API: give it `Dep { name: "dagger" }`, which is the generated package of whichever module calls it.
+
+This works in Dagger, but Blood on your machine can't check such a module from its own directory. Run it from the root of the repository, with a `workspace.blood` there that lists the module, its `dagger` directory and the shared packages. That workspace can list only one module that Dagger generates for: each has a package called `dagger`, and Blood wants names to be unique.
+
 ## The API in Blood
 
 - A function that returns an object, such as `container()` or `.from(...)`, is lazy and pure. One that returns a value runs the pipeline: it `needs { dagger.Engine }` and `fails { dagger.Error }`.
@@ -126,7 +140,7 @@ dagger api call blood-sdk toolchain with-directory --path=/src --source=.dagger/
 
 ## Programs that aren't modules
 
-`dagger module client add` also works in a directory with a `package.blood` that isn't a module. The program needs `Dep { name: "dagger" }`, `"dagger"` among the members of its `workspace.blood`, and a session, which `dagger api with-session ./program` gives it. See [`e2e/fixtures/plain`](e2e/fixtures/plain).
+`dagger module client add` also works in a directory with a `package.blood` that isn't a module. The program needs `Dep { name: "dagger" }`, the generated `dagger` directory among the members of its `workspace.blood`, which can be one around it, and a session, which `dagger api with-session ./program` gives it. See [`e2e/fixtures/plain`](e2e/fixtures/plain).
 
 ## Upgrading
 

@@ -42,6 +42,9 @@ type BloodToolchain {
     if [ $status != 0 ] && grep -q dagger.gen.blood /tmp/errors; then
       echo "dagger.gen.blood does not match the module's functions: run dagger generate after changing them" >&2
     fi
+    if [ $status != 0 ] && grep -q "does not resolve to a workspace member" /tmp/errors; then
+      echo "the module does not know this package yet: run dagger generate after changing the packages that it uses" >&2
+    fi
     exit $status
     """
 

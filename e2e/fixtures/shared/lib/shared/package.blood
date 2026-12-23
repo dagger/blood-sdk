@@ -1,0 +1,7 @@
+Package {
+    name: "shared"
+    deps: [
+        Dep { name: "dagger" }
+        Dep { name: "util" }
+    ]
+}

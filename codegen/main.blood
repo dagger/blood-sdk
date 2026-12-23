@@ -3,6 +3,7 @@ namespace codegen
 priv const USAGE: str = """
     usage: codegen core SCHEMA OUT_BLOOD OUT_TYPES
            codegen template NAME OBJECT TEMPLATE OUT
+           codegen link REPOSITORY MODULE_PATH OUT
            codegen module|clients NAME SOURCE CORE_TYPES OUT [CLIENT ADDRESS PIN SCHEMA]...
     """
 
@@ -26,6 +27,8 @@ priv fn run(args: Vec<str>) needs { std.sys.Fs } fails { Refused, std.sys.IoErro
         std.sys.write_text(args[2], core(move schema)?)?
     } else if args.len() == 5 && args[0] == "template" {
         write_template(args[1], args[2], args[3], args[4])?
+    } else if args.len() == 4 && args[0] == "link" {
+        write_link(args[1], args[2], args[3])?
     } else if args.len() >= 5 && args.len() % 4 == 1 && (args[0] == "module" || args[0] == "clients") {
         write_scope(args)?
     } else {
