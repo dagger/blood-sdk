@@ -74,6 +74,21 @@ pub trait Wire { fn dekode(c: str) -> Self }   // checks 1
 
 The rest of the declaration doesn't matter. The likely reason is that std has a trait with a `decode` of its own, but we didn't look for it in the compiler. The SDK's trait has `from_wire` and `to_wire`. `blood --self-profile build --dev` shows the count, as "checks" in its "query wave" line.
 
+## The toolchain image
+
+Modules build on `ghcr.io/dagger/blood`, which `.dagger/modules/toolchain-image` builds. v0.0.1 installed Clang and LLD from Debian and Blood from its release instead. Medians of 6 rounds, each on an engine with nothing cached, the two taking turns:
+
+| | Installed | Image |
+|---|---|---|
+| Until the toolchain is there | 88 s (55–106) | 34 s (14–50) |
+| Install the SDK, create a module and call it | 94 s (68–144) | 46 s (41–168) |
+| On disk | 1.18 GB | 0.58 GB |
+
+The network makes most of the spread, and a slow pull of another image all of the 168 s.
+
+- **What is in it** comes from a trace of the files Blood opens. Clang runs only to say how to link, and for packages with C code: Blood generates code with LLVM's library, and links with LLD. Debian's packages bring sanitizers, C++, Perl and more.
+- **Compression.** 238 MB to download, a third of it Blood's proofs, which don't compress. zstd made the image 9% smaller and no quicker to unpack, and Debian's layer would no longer be the one the runtime image has.
+
 ## What is left
 
-Most of a first use is the toolchain: 111 MB of Debian packages and 125 MB of Blood, installed in about 30 s. A published image with both would leave only its download.
+In a first use, the engine compiles the SDK's generator, for about 5 s. The rest is downloads.
