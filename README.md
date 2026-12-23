@@ -3,7 +3,7 @@
 Write [Dagger](https://dagger.io) modules in [Blood](https://blood-lang.org), and call Dagger modules from any Blood program.
 
 > [!WARNING]
-> Experimental. Blood 0.0.19 is an early pre-alpha, and this SDK follows it. It targets Dagger v1.0.0.
+> Experimental. Blood 0.0.20 is an early pre-alpha, and this SDK follows it. It targets Dagger v1.0.0.
 
 ## Quick start
 
@@ -127,6 +127,10 @@ dagger api call blood-sdk toolchain with-directory --path=/src --source=.dagger/
 ## Programs that aren't modules
 
 `dagger module client add` also works in a directory with a `package.blood` that isn't a module. The program needs `Dep { name: "dagger" }`, `"dagger"` among the members of its `workspace.blood`, and a session, which `dagger api with-session ./program` gives it. See [`e2e/fixtures/plain`](e2e/fixtures/plain).
+
+## Upgrading
+
+`dagger module update blood-sdk`, then `dagger generate -y`. If you also run Blood outside of Dagger, set `toolchain` in the module's `workspace.blood` to the release the SDK builds with, which is 0.0.20 now. In Dagger, modules build with the SDK's release whatever they pin.
 
 ## Settings
 

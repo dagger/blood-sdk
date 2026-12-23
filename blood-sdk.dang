@@ -200,7 +200,7 @@ type BloodSdk {
     let main = source.file("main.dang.tmpl").contents
       .replace("{{fetch}}", if (locks) { "\n      packages: BloodPackages(source: source).fetched," } else { "" })
       .replace("{{packages}}", if (locks) { "\n      .withDirectory(\"/root/.cache/blood/pkgs\", parts.packages)" } else { "" })
-      .replace("{{store}}", JSON.encode("blood-sdk-store-" + entry.trimSuffix(".dispatch.main")))
+      .replace("{{namespace}}", JSON.encode(entry.trimSuffix(".dispatch.main")))
       .replace("{{build}}", JSON.encode(["build-on-store", if (release) { "--release" } else { "--dev" }, entry, "-o", "/out/module"]))
       .replace("{{version}}", targetVersion)
     source

@@ -145,6 +145,21 @@ good = types.read_text()
 types.write_text(good.replace("add(m: TypesTest, a: i64", "add(m: TypesTest, a: str"))
 check("a changed signature asks for generating", call(T, "volume"), "run dagger generate after changing them", code=1)
 
+# ── Branches of one module, on one engine ────────────────────────────────────────────────────
+types.write_text(good)
+branches = [pathlib.Path(shutil.copytree(ws, f"{ws}-branch{i}", symlinks=True)) for i in range(4)]
+for turn in (1, 2):
+    marks = [f"branch {i}, {time.time_ns()}" for i in range(len(branches))]
+    for branch, own in zip(branches, marks):
+        (branch / ".dagger/modules/types-test/main.blood").write_text(good.replace("contents of a", own))
+    started = time.time()
+    running = [subprocess.Popen(["dagger", "--progress=report", "api", "call", T, "maybe-file", "--there", "contents"], cwd=branch,
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) for branch in branches]
+    answers = [p.communicate()[0].strip() for p in running]
+    expect(f"four branches build at once and get their own results, turn {turn}", answers == marks, " / ".join(answers), time.time() - started)
+for branch in branches:
+    shutil.rmtree(branch, ignore_errors=True)
+
 # ── What generation refuses ──────────────────────────────────────────────────────────────────
 for what, old, new, want in [
     ("a check that returns a value", "/// Runs a container.", "/// +check", "a check returns nothing and fails when it finds a problem"),
@@ -167,7 +182,8 @@ check("run it", call(*tools, "--args=blood,run", "stdout"), "hello, plain!")
 
 passed = sum(1 for r in rows if r[0])
 version = dagger("version").stdout.split()[1]
-report = [f"# End-to-end report\n\n{passed} of {len(rows)} passed on {datetime.date.today()}, with the SDK from `{options.sdk}`, Dagger {version} and Blood 0.0.19.",
+blood = call("blood-sdk", "toolchain", "with-exec", "--args=blood,--version", "stdout").stdout.split()[1]
+report = [f"# End-to-end report\n\n{passed} of {len(rows)} passed on {datetime.date.today()}, with the SDK from `{options.sdk}`, Dagger {version} and Blood {blood}.",
           "Run `e2e/run.py` to repeat it. The times are of whole CLI commands on one machine.\n",
           "| | What | Expected output | Time |", "|---|---|---|---|"]
 report += [f"| {'✔' if ok else '✘'} | {what} | {'`' + want.replace('|', chr(92) + '|') + '`' if want else ''} | {f'{s:.1f}s' if s else ''} |" for ok, what, want, s in rows]

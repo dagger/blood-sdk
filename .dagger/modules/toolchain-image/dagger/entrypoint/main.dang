@@ -31,11 +31,10 @@ type Entrypoint implements ModuleEntrypoint {
     let source = currentModule.source
     let parts = {{
       sources: BloodSources(source: source, include: ["**/*.blood", "package.lock"], exclude: ["**/*_tests.blood"]).patch,
-      store: cacheVolume("blood-sdk-store-toolchain_image"),
+      store: BloodToolchain().store("toolchain_image"),
     }}
     BloodToolchain().container
       .withMountedFile("/tmp/sources.patch", parts.sources)
-      # What Blood compiled before, so that an edit compiles what it changes.
       .withMountedCache("/src/.blood", parts.store)
       .withExec(["build-on-store","--dev","toolchain_image.dispatch.main","-o","/out/module"], disableDaggerInDagger: true)
       .file("/out/module")

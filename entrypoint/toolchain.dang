@@ -9,7 +9,12 @@ type BloodToolchain {
   """
   pub image: String! = "debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979"
 
-  let toolchain: String! = "ghcr.io/dagger/blood:0.0.19@sha256:fb551684f8c9db4b3c7faeed93dd287da81d4ecc30bb3093a9ba6a0d8659230b"
+  """
+  The release of Blood in the toolchain.
+  """
+  pub version: String! = "0.0.20"
+
+  let toolchain: String! = "ghcr.io/dagger/blood:" + version + "@sha256:98fa8702e17c15a49bc5f3e7579c3b0b46671780822a196a0fda2a9ba19fd5fb"
 
   # Adds the files of a BloodSources patch to the working directory.
   let unpack: String! = """
@@ -17,11 +22,11 @@ type BloodToolchain {
     exec git apply --whitespace=nowarn "$1"
     """
 
-  # blood build on a store that outlives the container. The store holds results by
-  # the content they come from, and builds can share it at once. Blood tells
-  # which files changed by their times and inodes, which mean nothing from one
-  # container to the next: without that record it reads the files. It exits with
-  # 2 when it can't read the store, which a new one replaces.
+  # blood build on a store that outlives the container, which no other build has
+  # at the same time: see store. Blood tells which files changed by their times
+  # and inodes, which mean nothing from one container to the next: without that
+  # record it reads the files. It exits with 2 when it can't read the store,
+  # which a new one replaces.
   let build: String! = """
     #!/bin/sh
     unpack /tmp/sources.patch || exit 1
@@ -39,6 +44,13 @@ type BloodToolchain {
     fi
     exit $status
     """
+
+  """
+  What Blood compiled before for a module, by its namespace, so that an edit compiles what it changes. Blood holds a store for one checkout: builds of two branches at once break each other's, and a release of Blood can't use another's. So builds wait for their turn, and each release has its own.
+  """
+  pub store(namespace: String!): CacheVolume! {
+    cacheVolume("blood-sdk-store-" + version + "-" + namespace, sharing: CacheSharingMode.LOCKED)
+  }
 
   """
   A container with the toolchain. It takes no object as an argument, so what builds on it is one query. What it builds runs on any CPU of its architecture, as the image sets BLOOD_CPU to generic: another machine than the one that built it can use the cached result.
