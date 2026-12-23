@@ -158,7 +158,7 @@ In the scope's `settings` in `dagger.toml`, or as options of `dagger module init
 
 ### The toolchain image
 
-`ghcr.io/dagger/blood` has what Blood opens to build a program, for amd64 and arm64: Blood and its standard library, LLVM and LLD, the Clang driver, the C runtime objects and Git, on `debian:trixie-slim`. It doesn't compile C.
+`ghcr.io/dagger/blood` has what Blood opens to build a program, for amd64 and arm64: Blood and its standard library, LLVM and LLD, Clang and the C library's headers for packages with C code, and Git, on `debian:trixie-slim`. It has no C++.
 
 ```sh
 dagger check 'dag://#ToolchainImage.test'                   # a few minutes: arm64 is emulated on amd64

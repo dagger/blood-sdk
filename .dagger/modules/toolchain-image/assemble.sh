@@ -1,6 +1,6 @@
 #!/bin/sh
 # Writes what Blood builds with, and nothing else, for one architecture:
-#   /out/tools   LLVM, LLD, the Clang driver, the C runtime objects and Git, on top of the base image
+#   /out/tools   LLVM, LLD, Clang, the C library's objects and headers, and Git, on top of the base image
 #   /out/blood   Blood's own release
 # It runs none of it, so it assembles any architecture on any machine.
 #
@@ -35,7 +35,7 @@ apt-get install -y -qq --no-install-recommends binutils-multiarch ca-certificate
 # Every package the tools can need, unpacked and not installed.
 mkdir -p /debs /all && cd /debs
 packages=$(apt-cache depends --recurse --no-recommends --no-suggests --no-conflicts --no-breaks --no-replaces --no-enhances \
-  "clang-19:$arch" "lld-19:$arch" "git:$arch" "libc6-dev:$arch" "libgcc-14-dev:$arch" ca-certificates |
+  "clang-19:$arch" "libclang-common-19-dev:$arch" "lld-19:$arch" "git:$arch" "libc6-dev:$arch" "libgcc-14-dev:$arch" ca-certificates |
   grep -E "^[a-z0-9]" | sed "s/:$arch\$//" | sort -u)
 for p in $packages; do echo "$p:$arch"; done | xargs apt-get download -qq 2>/dev/null || {
   # A name in the list can be a virtual package, or one for all architectures.
@@ -72,6 +72,12 @@ add "$lib/libLLVM.so.19.1"
 add "$lib/Scrt1.o" "$lib/crt1.o" "$lib/crti.o" "$lib/crtn.o" "$lib/libc.so" "$lib/libc_nonshared.a" "$lib/libm.so"
 add "$gcc/crtbegin.o" "$gcc/crtend.o" "$gcc/crtbeginS.o" "$gcc/crtendS.o" "$gcc/libgcc.a" "$gcc/libgcc_s.so"
 add usr/bin/git usr/lib/git-core/git-remote-https
+
+# The headers of C, Linux and Clang, for packages with C code of their own.
+for p in libc6-dev linux-libc-dev libclang-common-19-dev; do dpkg-deb -x /debs/"$p"_*.deb /headers; done
+mkdir -p "$tools/usr/lib/llvm-19/lib/clang/19"
+cp -a /headers/usr/include "$tools/usr/include"
+cp -a /headers/usr/lib/llvm-19/lib/clang/19/include "$tools/usr/lib/llvm-19/lib/clang/19/include"
 
 # Git reads the certificates from one file, which installing the package would write.
 mkdir -p "$tools/etc/ssl/certs"
