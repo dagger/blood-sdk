@@ -63,16 +63,17 @@ From an engine with nothing cached to the first result (install, init, first cal
 - **Splitting the core API** into a file and batch per type: no change. Blood compiles only what a program reaches, so the 1,100 functions a module doesn't call are nearly free.
 - **Overlapping the toolchain's downloads:** slower, 29–36 s against 29–31 s. Unpacking Clang takes the time.
 
-## The method named decode
+## The methods named decode and show
 
-Blood ships proofs of its standard library, so that a program doesn't check it again. With Blood 0.0.19, a program that declares a trait with a method named `decode` loses them:
+Blood ships proofs of its standard library, so that a program doesn't check it again. With Blood 0.0.19, and 0.0.20, a program that declares a trait with a method named `decode` or `show` loses them:
 
 ```blood
 pub trait Wire { fn decode(c: str) -> Self }   // checks 1,220 definitions of std
+pub trait Wire { fn show(c: str) -> Self }     // the same
 pub trait Wire { fn dekode(c: str) -> Self }   // checks 1
 ```
 
-The rest of the declaration doesn't matter. The likely reason is that std has a trait with a `decode` of its own, but we didn't look for it in the compiler. The SDK's trait has `from_wire` and `to_wire`. `blood --self-profile build --dev` shows the count, as "checks" in its "query wave" line.
+The rest of the declaration doesn't matter. The likely reason is that traits of std have methods with these names, but `encode` and `parse` don't do it, and we didn't look for the cause in the compiler. The SDK's trait has `from_wire` and `to_wire`. `blood --self-profile build --dev` shows the count, as "checks" in its "query wave" line.
 
 ## The toolchain image
 
