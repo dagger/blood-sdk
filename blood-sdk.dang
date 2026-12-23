@@ -1,0 +1,235 @@
+"""
+The Blood SDK: creates and regenerates Dagger modules written in Blood, and the API clients that Blood programs use.
+"""
+type BloodSdk {
+  """
+  The starter of a new module: default or empty.
+  """
+  pub template: String! = "default"
+
+  """
+  Build the module's process optimized. A call spends its time in the engine, not in the module's process, so the default is the build that is ready sooner.
+  """
+  pub release: Boolean! = false
+
+  """
+  The Dagger version of what generation writes: the library's core API, and the view of a module's clients.
+  """
+  let targetVersion: String! = "v1.0.0"
+
+  let generatedDir: String! = "dagger"
+  let marker: String! = ".dagger-generated"
+
+  """
+  The scope that contains the workspace cwd: the directory of the nearest package.blood that the SDK did not generate.
+  """
+  pub findClientRoot(ws: Workspace!): String {
+    let found = ws.findUp("package.blood")
+    if (found == null) {
+      null
+    } else {
+      let dir = normalizePath((found :: String!).trimSuffix("package.blood"))
+      let scope = if (dir == generatedDir) { "." } else { dir.trimSuffix("/" + generatedDir) }
+      if (scope != dir and ws.directory("/", include: [dir + "/" + marker]).exists(dir + "/" + marker)) { scope } else { dir }
+    }
+  }
+
+  """
+  Generate one scope: the SDK's library and clients, and for a module its manifest, dispatcher and entrypoint.
+  """
+  pub generateScope(ws: Workspace!, isModule: Boolean!, name: String!, clients: [ModuleSource!]!): Workspace! {
+    let existing = ws.directory(".", exclude: [".blood", "**/.git"], gitignore: true)
+    if (existing.exists(generatedDir) and existing.exists(generatedDir + "/" + marker) == false) {
+      raise at(ws, generatedDir) + " was not written by dagger generate, which replaces it whole: move or rename it, then run dagger generate again"
+    }
+    if (isModule) { checkManifest(ws, existing) }
+    # A new module starts from the template, where it has no file of its own.
+    let added = if (isModule and existing.exists("dagger-module.toml") == false) {
+      starter(name).withDirectory(".", existing)
+    } else {
+      existing
+    }
+    if (added.exists("package.blood") == false) {
+      raise at(ws, "package.blood") + " is missing: create a Blood package there with blood new, then run dagger generate again"
+    }
+    if (isModule and added.exists("workspace.blood") == false) {
+      raise at(ws, "workspace.blood") + " is missing: write Workspace { members: [\".\", \"dagger\"] } to it, so that the package finds the generated one"
+    }
+
+    let generated = codegen(ws, added, name, clients, isModule)
+    let library = currentModule.source.directory("sdk").filter(include: ["*.blood"])
+      .withNewFile(marker, "")
+      .withDirectory("clients", generated.directory("dagger/clients"))
+    let tree = if (isModule) { library.withDirectory("entrypoint", entrypoint(generated)) } else { library }
+    let files = added
+      .filter(exclude: [generatedDir])
+      .withDirectory(generatedDir, tree)
+    let complete = if (isModule) {
+      files
+        .withFile("dagger.gen.blood", generated.file("dagger.gen.blood"))
+        .withNewFile("dagger-module.toml", manifest(name))
+    } else {
+      files
+    }
+    # Only what generation changed is written.
+    ws.withChanges(rooted(ws, locked(complete)).changes(rooted(ws, existing)))
+  }
+
+  """
+  A directory at the scope's place in the workspace.
+  """
+  let rooted(ws: Workspace!, dir: Directory!): Directory! {
+    directory.withDirectory(normalizePath(ws.cwd), dir)
+  }
+
+  let normalizePath(path: String!): String! {
+    let trimmed = path.trimPrefix("/").trimPrefix("./").trimSuffix("/")
+    if (trimmed == "") { "." } else { trimmed }
+  }
+
+  let at(ws: Workspace!, path: String!): String! {
+    let scope = normalizePath(ws.cwd)
+    if (scope == ".") { path } else { scope + "/" + path }
+  }
+
+  let manifest(name: String!): String! {
+    "name = " + JSON.encode(name) + "\n\n[entrypoint]\nkind = \"dang\"\nsource = \"./dagger/entrypoint\"\n"
+  }
+
+  """
+  Refuse a manifest that names another runtime or entrypoint than the one generation writes.
+  """
+  let checkManifest(ws: Workspace!, existing: Directory!): Void {
+    if (existing.exists("dagger.json")) {
+      raise at(ws, "dagger.json") + " is a manifest of an earlier Dagger: remove it, then run dagger generate again"
+    }
+    if (existing.exists("dagger-module.toml")) {
+      let written = TOML.decode(existing.file("dagger-module.toml").contents) :: {{runtime: {{source: String}}, entrypoint: {{source: String}}}}!
+      let source = if (written.entrypoint == null) { "" } else { written.entrypoint.source ?? "" }
+      if (written.runtime != null or (source != "" and normalizePath(source) != "dagger/entrypoint")) {
+        raise at(ws, "dagger-module.toml") + " names a runtime or an entrypoint that the Blood SDK did not generate: remove it to generate this module as a Blood module"
+      }
+    }
+    null
+  }
+
+  """
+  The files of a new module.
+  """
+  let starter(name: String!): Directory! {
+    if (currentModule.source.exists("templates/" + template) == false) {
+      raise "no template " + JSON.encode(template) + ": choose default or empty"
+    }
+    let mainObject = naming(version: targetVersion).module(name: name).typeNames(names: [name])[0] ?? name
+    run(
+      base.withMountedDirectory("/template", currentModule.source.directory("templates/" + template)),
+      ["template", name, mainObject, "/template", "/out"],
+    ).directory("/out")
+  }
+
+  """
+  What the generator writes for a scope. A module's clients and its dispatcher come from one exec, which reads the module's Blood files alone.
+  """
+  let codegen(ws: Workspace!, source: Directory!, name: String!, clients: [ModuleSource!]!, isModule: Boolean!): Directory! {
+    let inputs = clients.reduce({{ ctr: base, args: [] :: [String!]!, n: 0 }}) { found, client =>
+      let path = "/clients/" + toString(found.n) + ".json"
+      {{
+        ctr: found.ctr.withMountedFile(path, client.clientSchemaIntrospectionJson(clientVersion: targetVersion)),
+        args: found.args + [client.moduleName] + binding(ws, client) + [path],
+        n: found.n + 1,
+      }}
+    }
+    let read = source.filter(include: ["**/*.blood"], exclude: [generatedDir, "**/*_tests.blood", "**/*.gen.blood"])
+    run(
+      inputs.ctr
+        .withMountedDirectory("/module", read)
+        .withMountedFile("/core-types.json", currentModule.source.file("codegen/core-types.json")),
+      [if (isModule) { "module" } else { "clients" }, name, "/module", "/core-types.json", "/out"] + inputs.args,
+    ).directory("/out")
+  }
+
+  """
+  How a client's module is loaded: its address and pinned commit. A module of the workspace is loaded by its path, also when the workspace was opened from Git, where the engine resolves it as a Git source at the workspace's commit: a client named by that commit would change with every one.
+  """
+  let binding(ws: Workspace!, client: ModuleSource!): [String!]! {
+    if (client.kind != GIT_SOURCE or inWorkspace(ws, client)) {
+      ["/" + normalizePath(client.sourceRootSubpath).trimPrefix("."), ""]
+    } else if (client.pin == "") {
+      raise "the client " + client.asString + " has no pinned commit: add it with dagger module client add, which pins it"
+    } else {
+      [client.asString, client.pin]
+    }
+  }
+
+  let inWorkspace(ws: Workspace!, client: ModuleSource!): Boolean! {
+    let commit = ws.git.head.commit rescue { err: Error! => "" }
+    let repository = client.cloneRef.trimPrefix("https://").trimPrefix("ssh://").trimPrefix("git@")
+    commit != "" and client.pin == commit and repository != "" and ws.address.contains(repository)
+  }
+
+  """
+  The entrypoint the engine loads the module through.
+  """
+  let entrypoint(generated: Directory!): Directory! {
+    let source = currentModule.source.directory("entrypoint")
+    let main = source.file("main.dang.tmpl").contents
+      .replace("{{entry}}", JSON.encode(generated.file("entry").contents))
+      .replace("{{release}}", JSON.encode(release))
+      .replace("{{version}}", targetVersion)
+    source
+      .filter(include: ["*.dang"])
+      .withFile("types.dang", generated.file("dagger/entrypoint/types.dang"))
+      .withFile("warm.txt", generated.file("dagger/entrypoint/warm.txt"))
+      .withNewFile("main.dang", main)
+      .withNewFile("dang.toml", "dang = \"2.1\"\n\n[imports]\n\n[imports.Dagger]\ndagger = \"" + targetVersion + "\"\n")
+  }
+
+  """
+  The files with a package.lock that pins what package.blood asks for.
+  """
+  let locked(files: Directory!): Directory! {
+    let checked = BloodToolchain().container
+      .withDirectory("/src", files.filter(include: ["package.blood", "workspace.blood", "package.lock", "dagger/package.blood", "**/package.blood"]))
+      .withWorkdir("/src")
+      .withExec(["blood", "pkg", "lock"], expect: ReturnType.ANY, disableDaggerInDagger: true)
+    if (checked.exitCode != 0) {
+      raise "blood pkg lock failed: " + checked.stderr.trimSpace
+    }
+    let after = checked.directory("/src")
+    # Blood writes an empty lock for a package without dependencies from elsewhere.
+    if (after.exists("package.lock") and after.file("package.lock").contents.contains("LockedDep")) {
+      files.withFile("package.lock", after.file("package.lock"))
+    } else if (files.exists("package.lock")) {
+      files.withoutFile("package.lock")
+    } else {
+      files
+    }
+  }
+
+  """
+  The generator, compiled from the SDK's own source.
+  """
+  let generator: File! {
+    BloodToolchain().container
+      .withWorkdir("/src")
+      .withDirectory("/src", currentModule.source.directory("codegen").filter(include: ["*.blood"], exclude: ["*_tests.blood"]))
+      .withExec(["blood", "build", "--dev", "-o", "/out/codegen"], disableDaggerInDagger: true)
+      .file("/out/codegen")
+  }
+
+  let base: Container! {
+    container.from(BloodToolchain().image).withFile("/usr/local/bin/codegen", generator)
+  }
+
+  """
+  Run the generator, and raise what it refuses as it says it.
+  """
+  let run(ctr: Container!, args: [String!]!): Container! {
+    let ran = ctr
+      .withExec(["sh", "-c", "mkdir -p /out && codegen \"$@\" && chmod -R u=rwX,go=rX /out", "codegen"] + args, expect: ReturnType.ANY, disableDaggerInDagger: true)
+    if (ran.exitCode != 0) {
+      raise ran.stderr.trimSpace
+    }
+    ran
+  }
+}

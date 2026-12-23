@@ -1,0 +1,32 @@
+/// A Dagger module written in Blood.
+namespace {{namespace}}
+
+/// The module's main object. Its public functions and fields are the module's API.
+pub struct {{object}} {
+    /// The image the build runs on.
+    pub base_image: str
+    priv source: dagger.Directory
+}
+
+/// The arguments of the constructor are options of every call: `--base-image=...`.
+pub fn {{object}}.new(ws: dagger.Workspace, base_image: str = "alpine:3.22") -> {{object}} {
+    let exclude: Vec<str> = ["**/.git", "**/.dagger", "**/.blood", "**/node_modules"]
+    {{object}} { base_image: base_image.clone(), source: ws.directory("/", exclude: exclude) }
+}
+
+/// A container with the workspace's source, ready to build.
+pub fn {{object}}.container(m: {{object}}) -> dagger.Container {
+    dagger.container()
+        .from(m.base_image)
+        .with_directory("/src", m.source)
+        .with_workdir("/src")
+}
+
+/// Finds the lines of the source that match a pattern.
+pub fn {{object}}.grep(
+    m: {{object}},
+    // The regular expression to look for.
+    pattern: str,
+) -> str needs { dagger.Engine } fails { dagger.Error } {
+    m.container().with_exec(["grep", "-rnE", pattern.clone(), "."], expect: .Any).stdout()?
+}

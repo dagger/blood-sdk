@@ -1,0 +1,187 @@
+/// The introspection JSON of an API schema, with the directives the engine attaches to it.
+namespace codegen
+
+pub struct Schema { pub types: Vec<Type> }
+
+pub struct Type {
+    pub kind: str
+    pub name: str
+    pub doc: str
+    pub fields: Vec<Field>
+    pub inputs: Vec<Arg>
+    pub members: Vec<Member>
+    pub interfaces: Vec<str>
+    pub directives: Vec<Directive>
+}
+
+pub struct Field {
+    pub name: str
+    pub doc: str
+    pub args: Vec<Arg>
+    pub returns: Ref
+    pub directives: Vec<Directive>
+}
+
+pub struct Arg {
+    pub name: str
+    pub doc: str
+    pub of: Ref
+    /// The default value as GraphQL text, or empty.
+    pub fallback: str
+    pub directives: Vec<Directive>
+}
+
+pub struct Member { pub name: str, pub doc: str, pub directives: Vec<Directive> }
+
+/// `args` holds each argument's name and its value as JSON text.
+pub struct Directive { pub name: str, pub args: Vec<(str, str)> }
+
+/// A reference to a type. `item` holds the element of a list, and is empty for another type.
+pub struct Ref { pub kind: str, pub name: str, pub required: bool, pub item: Vec<Ref> }
+
+/// What generation refuses, or cannot read.
+pub struct Refused { pub message: str }
+
+pub fn refused(message: str) -> Refused { Refused { message: message.clone() } }
+
+pub fn Schema.parse(text: str) -> Schema fails { Refused } {
+    parse_schema(text) catch { std.json.Bad { at, .. } => fail refused("the schema is not an introspection result (at byte $at)") }
+}
+
+pub fn Schema.find(s: Schema, name: str) -> Option<view Type> {
+    for i in 0..s.types.len() {
+        if s.types[i].name == name { return s.types.get_view(i) }
+    }
+    .None
+}
+
+priv fn parse_schema(text: str) -> Schema fails { std.json.Bad } {
+    let types: Vec<Type> = []
+    let list = std.json.Cursor.new(text).field("__schema")?.field("types")?
+    while list.next_elem()? is .Some(c) {
+        if c.str_or("name", "")?.starts_with("_") { continue }
+        types.push(parse_type(c)?)
+    }
+    Schema { types }
+}
+
+priv fn parse_type(c: std.json.Cursor) -> Type fails { std.json.Bad } {
+    let fields: Vec<Field> = []
+    if present(c, "fields")? is .Some(found) {
+        let list = found
+        while list.next_elem()? is .Some(f) {
+            fields.push(Field {
+                name: f.field("name")?.as_str()?
+                doc: text_or_empty(f, "description")?
+                args: parse_args(f, "args")?
+                returns: parse_ref(f.field("type")?, false)?
+                directives: parse_directives(f)?
+            })
+        }
+    }
+    let members: Vec<Member> = []
+    if present(c, "enumValues")? is .Some(found) {
+        let list = found
+        while list.next_elem()? is .Some(m) {
+            members.push(Member { name: m.field("name")?.as_str()?, doc: text_or_empty(m, "description")?, directives: parse_directives(m)? })
+        }
+    }
+    let interfaces: Vec<str> = []
+    if present(c, "interfaces")? is .Some(found) {
+        let list = found
+        while list.next_elem()? is .Some(i) { interfaces.push(i.field("name")?.as_str()?) }
+    }
+    Type {
+        kind: c.field("kind")?.as_str()?
+        name: c.field("name")?.as_str()?
+        doc: text_or_empty(c, "description")?
+        fields
+        inputs: parse_args(c, "inputFields")?
+        members
+        interfaces
+        directives: parse_directives(c)?
+    }
+}
+
+priv fn parse_args(c: std.json.Cursor, key: str) -> Vec<Arg> fails { std.json.Bad } {
+    let args: Vec<Arg> = []
+    if present(c, key)? is .Some(found) {
+        let list = found
+        while list.next_elem()? is .Some(a) {
+            args.push(Arg {
+                name: a.field("name")?.as_str()?
+                doc: text_or_empty(a, "description")?
+                of: parse_ref(a.field("type")?, false)?
+                fallback: text_or_empty(a, "defaultValue")?
+                directives: parse_directives(a)?
+            })
+        }
+    }
+    args
+}
+
+priv fn parse_ref(c: std.json.Cursor, required: bool) -> Ref fails { std.json.Bad } {
+    let kind = c.field("kind")?.as_str()?
+    if kind == "NON_NULL" { return parse_ref(c.field("ofType")?, true)? }
+    let item: Vec<Ref> = []
+    if kind == "LIST" { item.push(parse_ref(c.field("ofType")?, false)?) }
+    Ref { kind, name: text_or_empty(c, "name")?, required, item }
+}
+
+priv fn parse_directives(c: std.json.Cursor) -> Vec<Directive> fails { std.json.Bad } {
+    let found: Vec<Directive> = []
+    if present(c, "directives")? is .Some(at) {
+        let list = at
+        while list.next_elem()? is .Some(d) {
+            let args: Vec<(str, str)> = []
+            if present(d, "args")? is .Some(of) {
+                let values = of
+                while values.next_elem()? is .Some(a) { args.push((a.field("name")?.as_str()?, text_or_empty(a, "value")?)) }
+            }
+            found.push(Directive { name: d.field("name")?.as_str()?, args })
+        }
+    }
+    found
+}
+
+/// The member `key`, if it is there and not null.
+priv fn present(c: std.json.Cursor, key: str) -> Option<std.json.Cursor> fails { std.json.Bad } {
+    let .Some(v) = c.get_field(key)? else { return .None }
+    if v.kind()? is .Null { .None } else { .Some(v) }
+}
+
+priv fn text_or_empty(c: std.json.Cursor, key: str) -> str fails { std.json.Bad } {
+    if present(c, key)? is .Some(v) { v.as_str()? } else { "" }
+}
+
+pub fn has_directive(ds: [Directive], name: str) -> bool {
+    for d in ds {
+        if d.name == name { return true }
+    }
+    false
+}
+
+/// The value of an argument of a directive: the text of a string, or the JSON of another value.
+pub fn directive_text(ds: [Directive], name: str, arg: str) -> str {
+    for d in ds {
+        if d.name != name { continue }
+        for a in d.args {
+            if a.0 == arg { return std.json.decode<str>(a.1) ?? a.1.clone() }
+        }
+    }
+    ""
+}
+
+/// The module that contributes a type or a field, or empty for the engine's own.
+pub fn owner(ds: [Directive]) -> str { directive_text(ds, "sourceMap", "module") }
+
+/// The kind and name of each type, as a schema this package reads.
+pub fn Schema.kinds(s: Schema) -> str {
+    let out: str = "{\"__schema\":{\"types\":["
+    for i in 0..s.types.len() {
+        if !owner(s.types[i].directives).is_empty() { continue }
+        out.push("${if out.ends_with("[") { "" } else { "," }}\n{\"kind\":\"${s.types[i].kind}\",\"name\":\"${s.types[i].name}\"}")
+    }
+    out.push("\n]}}\n")
+    out
+}

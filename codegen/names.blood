@@ -1,0 +1,74 @@
+/// The names generated code gives what a schema names.
+namespace codegen
+
+priv const KEYWORDS: [str; 64] = [
+    "_", "namespace", "priv", "fn", "struct", "enum", "const", "test", "requires", "ensures", "view", "mut", "move",
+    "let", "if", "else", "match", "loop", "for", "recur", "continue", "while", "return", "break", "region", "self",
+    "Self", "true", "false", "assert", "fail", "try", "provide", "scope", "fork", "all", "race", "quote", "race_ok",
+    "with_timeout", "dyn", "buf", "simd", "String", "Substring", "is", "as", "in", "where", "needs", "fails",
+    "catch", "extern", "service", "layer", "bundle", "default", "trait", "impl", "type", "pub", "linear", "defer", "errdefer",
+]
+
+/// `name`, escaped where the language keeps the word for itself.
+pub fn escaped(name: str) -> str {
+    for k in KEYWORDS {
+        if k == name { return "r#$name" }
+    }
+    name.clone()
+}
+
+/// `withExec` as `with_exec`. The engine writes every name in one casing, so each capital starts
+/// a word unless it continues a run of them.
+pub fn snake(name: str) -> str {
+    let b: [u8] = name
+    let out = std.bytes.Bytes.with_capacity(b.len() + 8)
+    for i in 0..b.len() {
+        if std.text.is_ascii_upper(b[i]) {
+            let after_lower = i > 0 && b[i - 1] != '_' && !std.text.is_ascii_upper(b[i - 1])
+            let ends_run = i > 0 && std.text.is_ascii_upper(b[i - 1]) && i + 1 < b.len() && std.text.is_ascii_lower(b[i + 1])
+            if after_lower || ends_run { out.push_byte('_') }
+        }
+        out.push_byte(std.text.ascii_lower(b[i]))
+    }
+    std.bytes.Bytes.into_str_lossy(move out)
+}
+
+/// `with_exec`, `withExec` and `WITH_EXEC` as `WithExec`.
+pub fn pascal(name: str) -> str {
+    let b: [u8] = name
+    let screaming = true
+    for c in b {
+        if std.text.is_ascii_lower(c) { screaming = false }
+    }
+    let out = std.bytes.Bytes.with_capacity(b.len())
+    let starts = true
+    for c in b {
+        if c == '_' || c == '-' || c == '.' {
+            starts = true
+            continue
+        }
+        out.push_byte(if starts { std.text.ascii_upper(c) } else if screaming { std.text.ascii_lower(c) } else { c })
+        starts = false
+    }
+    std.bytes.Bytes.into_str_lossy(move out)
+}
+
+/// A module's name as a namespace: `my-module` as `my_module`.
+pub fn namespace_of(module: str) -> str {
+    let flat = module.replace("-", "_").replace(".", "_")
+    escaped(snake(flat))
+}
+
+/// Text as `///` comment lines at a depth of indentation.
+pub fn doc(text: str, indent: str) -> str {
+    let out: str = ""
+    if text.trim().is_empty() { return out }
+    for line in text.trim().lines() {
+        let t = std.text.trim_end(line)
+        out.push(if t.is_empty() { "$indent///\n" } else { "$indent/// $t\n" })
+    }
+    out
+}
+
+/// Text as a string literal: a `$` in it would start an interpolation.
+pub fn quoted(text: str) -> str { std.json.encode(text).replace("$", "$$") }

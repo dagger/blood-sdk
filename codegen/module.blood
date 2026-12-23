@@ -1,0 +1,518 @@
+/// A module's API, found in its source, and the code that serves it.
+namespace codegen
+
+/// What a type of the module's API is.
+@derive(Copy, Eq)
+priv enum Of { Text, Integer, Number, Boolean, Nothing, Object, Enum, Interface, Scalar }
+
+/// A type of the API: `code` is its name in generated Blood, and `api` its name in the API.
+priv struct Known { of: Of, code: str, api: str, own: bool }
+
+pub struct Module {
+    name: str
+    /// The namespace of the main object.
+    ns: str
+    source: Source
+    core: Schema
+    /// The schema of each client, with its module's name.
+    clients: Vec<(str, Schema)>
+    main: u64
+    /// The indexes of the structs and enums the API reaches, from the main object.
+    objects: Vec<u64>
+    enums: Vec<u64>
+}
+
+priv fn among(words: [str], word: str) -> bool {
+    for w in words {
+        if w == word { return true }
+    }
+    false
+}
+
+priv fn squash(name: str) -> str { std.text.lower(name.replace("-", "").replace("_", "").replace(".", "")) }
+
+/// Finds the API of a module: its main object is the struct with the module's name.
+pub fn Module.find(name: str, move source: Source, move core: Schema, move clients: Vec<(str, Schema)>) -> Module fails { Refused } {
+    let main: Option<u64> = .None
+    let seen: Vec<str> = []
+    for i in 0..source.structs.len() {
+        let s = source.structs[i].name
+        if squash(last_word(s)) == squash(name) { main = .Some(i) }
+        seen.push(s.clone())
+    }
+    let .Some(at) = main else {
+        fail refused("no struct for the main object of the module $name: declare `pub struct ${pascal(name)} { }`${if seen.is_empty() { "" } else { " (found ${std.text.join(seen, ", ")})" }}")
+    }
+    let full = source.structs[at].name.clone()
+    let ns = if full.contains(".") { full[0..full.len() - last_word(full).len() - 1].clone() } else { fail refused("${source.structs[at].at}: the main object needs a namespace: start the file with `namespace ${snake(name.replace("-", "_"))}`") }
+    // From here on, a name is relative to the module's namespace.
+    for i in 0..source.structs.len() { source.structs[i].name = relative(ns, source.structs[i].name) }
+    for i in 0..source.enums.len() { source.enums[i].name = relative(ns, source.enums[i].name) }
+    for i in 0..source.functions.len() { source.functions[i].owner = relative(ns, source.functions[i].owner) }
+    for i in 0..source.shows.len() { source.shows[i] = relative(ns, source.shows[i]) }
+    let m = Module { name: name.clone(), ns, source: move source, core: move core, clients: move clients, main: at, objects: [], enums: [] }
+    if !m.source.structs[at].shown { fail refused("${m.source.structs[at].at}: the main object ${m.source.structs[at].name} must be `pub`") }
+    reach_object(mut m, at)?
+    m
+}
+
+priv fn reach_object(mut m: Module, i: u64) fails { Refused } {
+    if m.objects.contains(i) { return }
+    m.objects.push(i)
+    let s = m.source.structs[i].clone()
+    for f in s.fields { reach_type(mut m, f.of, "${f.at}: the field ${s.name}.${f.name}")? }
+    let functions = m.functions_of(s.name)
+    for f in functions {
+        if f.returns is .Some(w) { reach_type(mut m, w, "${f.at}: the result of ${s.name}.${f.name}")? }
+        for p in f.params {
+            if p.of.name != s.name || !is_receiver(f, p) { reach_type(mut m, p.of, "${p.at}: the parameter `${p.name}` of ${s.name}.${f.name}")? }
+        }
+    }
+}
+
+priv fn reach_type(mut m: Module, w: Written, place: str) fails { Refused } {
+    if w.name == "Vec" || w.name == "Option" {
+        if w.args.len() == 1 { reach_type(mut m, w.args[0], place)? }
+        return
+    }
+    for i in 0..m.source.structs.len() {
+        if m.own_name(w.name) == m.source.structs[i].name { return reach_object(mut m, i)? }
+    }
+    for i in 0..m.source.enums.len() {
+        if m.own_name(w.name) != m.source.enums[i].name { continue }
+        if !m.source.enums[i].plain { fail refused("$place is ${w.name}, whose members hold values: an enum of the API has plain members") }
+        if !m.enums.contains(i) { m.enums.push(i) }
+        return
+    }
+    let _ = m.known(w, place)?
+}
+
+/// A name of the module's own, without its namespace.
+priv fn relative(ns: str, name: str) -> str {
+    let prefix = "$ns."
+    if name.starts_with(prefix) { name[prefix.len()..].clone() } else { name.clone() }
+}
+pub fn Module.own_name(m: Module, name: str) -> str { relative(m.ns, name) }
+
+/// The function that starts the module's process.
+pub fn Module.entry(m: Module) -> str { "${m.ns}.dispatch.main" }
+
+/// The public functions of a type, in the order of their names.
+pub fn Module.functions_of(m: Module, owner_: str) -> Vec<Function> {
+    let found = [f.clone() for f in m.source.functions if f.owner == owner_ && f.shown]
+    found.sort_by { a, b => a.name.cmp(b.name) }
+    found
+}
+
+/// Whether a parameter is the object the function is called on: the first, of the owner's type.
+priv fn is_receiver(f: Function, p: Slot) -> bool { !f.params.is_empty() && f.params[0].name == p.name && last_word(p.of.name) == last_word(f.owner) }
+
+priv fn last_word(path: str) -> str {
+    let words = path.split(".")
+    words[words.len() - 1].clone()
+}
+
+priv fn Module.known(m: Module, w: Written, place: str) -> Known fails { Refused } {
+    let scalar: Option<Of> = if w.name == "str" { .Some(.Text) } else if w.name == "i64" { .Some(.Integer) } else if w.name == "f64" { .Some(.Number) } else if w.name == "bool" { .Some(.Boolean) } else if w.name == "()" { .Some(.Nothing) } else { .None }
+    if scalar is .Some(of) { return Known { of, code: w.name.clone(), api: "", own: false } }
+    let name = m.own_name(w.name)
+    for s in m.source.structs { if s.name == name { return Known { of: .Object, code: "${m.ns}.$name", api: last_word(name), own: true } } }
+    for e in m.source.enums { if e.name == name { return Known { of: .Enum, code: "${m.ns}.$name", api: last_word(name), own: true } } }
+    if w.name.starts_with("dagger.") {
+        let rest = w.name[7..].clone()
+        if !rest.contains(".") {
+            let api = if rest == "ErrorObject" { "Error" } else if rest == "EngineObject" { "Engine" } else { rest.clone() }
+            if api_kind(m.core, api) is .Some(of) { return Known { of, code: w.name.clone(), api, own: false } }
+        }
+        for c in m.clients {
+            let prefix = "${namespace_of(c.0)}."
+            if !rest.starts_with(prefix) { continue }
+            let api = rest[prefix.len()..].clone()
+            if api_kind(c.1, api) is .Some(of) { return Known { of, code: w.name.clone(), api, own: false } }
+        }
+        fail refused("$place is ${w.name}, which is no type of the Dagger API or of a client of this module")
+    }
+    let hint = if among(["u8", "u16", "u32", "u64", "i8", "i16", "i32"], w.name) { ": use i64" } else if w.name == "f32" { ": use f64" } else { ": use str, i64, f64, bool, Vec, Option, a `dagger.` type, or a struct or enum of the module" }
+    let shown = if w.name.starts_with("?") { w.name[1..].clone() } else { w.text() }
+    fail refused("$place is $shown, which the API cannot carry$hint")
+}
+
+priv fn api_kind(s: Schema, name: str) -> Option<Of> {
+    let .Some(t) = s.find(name) else { return .None }
+    if t.kind == "OBJECT" { .Some(.Object) } else if t.kind == "ENUM" { .Some(.Enum) } else if t.kind == "INTERFACE" { .Some(.Interface) } else if t.kind == "SCALAR" { .Some(.Scalar) } else { .None }
+}
+
+/// A type as generated Blood writes it, with full names.
+priv fn Module.code(m: Module, w: Written) -> str fails { Refused } {
+    if (w.name == "Vec" || w.name == "Option") && w.args.len() == 1 { return "${w.name}<${m.code(w.args[0])?}>" }
+    m.known(w, w.name)?.code
+}
+
+// ── The dispatcher ─────────────────────────────────────────────────────────────────────────
+
+/// Services the module's process provides to every function.
+priv const PROVIDED: [str; 1] = ["dagger.Engine"]
+
+/// The process that runs the module's functions.
+pub fn Module.dispatcher(m: Module) -> str fails { Refused } {
+    let out: str = ""
+    out.push(HEADER)
+    out.push("\n/// How the module's own types travel in a call.\nnamespace ${m.ns}\n")
+    for i in m.objects { out.push(object_wire(m, m.source.structs[i])?) }
+    for i in m.enums { out.push(enum_wire(m, m.source.enums[i])) }
+    out.push("\n/// The module's process, which runs the function a call names.\nnamespace ${m.ns}.dispatch\n")
+
+    let needs: Vec<str> = ["dagger.Engine"]
+    let branches: str = ""
+    let bodies: str = ""
+    for i in m.objects {
+        let s = m.source.structs[i]
+        let type_name = last_word(s.name)
+        if i == m.main {
+            branches.push("    if call.runs(\"$type_name\", \"\") { return create(call, mut out)? }\n")
+            bodies.push(constructor_body(m, s, mut needs)?)
+        }
+        for f in m.functions_of(s.name) {
+            if !is_method(f) { continue }
+            let run_name = "run_${snake(type_name)}_${f.name.replace("r#", "")}"
+            branches.push("    if call.runs(\"$type_name\", ${quoted(f.name.replace("r#", ""))}) { return $run_name(call, mut out)? }\n")
+            bodies.push("\npriv fn $run_name(call: dagger.Call, mut out: dagger.Text)${effects(m, f, mut needs)} {\n")
+            let mode = f.params[0].mode
+            bodies.push("    let this = call.receiver<${m.ns}.${s.name}>()?\n")
+            let args = argument_lets(m, f.params, true, mut bodies)?
+            args.insert(0, if mode.is_empty() { "this" } else { "$mode this" }) catch { std.NotFound { .. } => () }
+            bodies.push(call_and_reply("${m.ns}.${s.name}.${f.name}(${std.text.join(args, ", ")})", f, m))
+            bodies.push("}\n")
+        }
+    }
+    let extra: Vec<str> = [n.clone() for n in needs if !n.starts_with("std.") && !among(PROVIDED, n)]
+    out.push("\npub fn main() -> u8${if extra.is_empty() { "" } else { " needs { ${std.text.join(extra, ", ")} }" }} {\n")
+    out.push("    provide { std.sys.Host, std.tasks.PoolTasks } {\n")
+    out.push("        try {\n            let call = dagger.Call.read()?\n            let session = dagger.Session.from_env()?\n")
+    out.push("            provide { dagger.Engine.Live(move session) } {\n")
+    out.push("                let out = dagger.Text.new()\n                run(call, mut out)?\n                dagger.reply(out)?\n            }\n            0\n")
+    out.push("        } catch {\n            e => {\n                dagger.report(e)\n                2\n            }\n        }\n    }\n}\n")
+    out.push("\npriv fn run(call: dagger.Call, mut out: dagger.Text) needs { ${std.text.join(needs, ", ")} } fails { dagger.Error } {\n")
+    out.push(branches)
+    out.push("    fail call.unknown()\n}\n")
+    out.push(bodies)
+    out
+}
+
+/// A stand-in for the module that uses what every module's process does. The build compiles the
+/// SDK with it before it reads any of the module's own code.
+pub fn Module.stand_in(m: Module) -> str {
+    let out: str = "// A stand-in for the module, which the build compiles the SDK with.\nnamespace ${m.ns}.dispatch\n"
+    out.push("""
+
+        priv struct StandIn { text: str, items: Vec<str>, maybe: Option<i64>, object: dagger.Directory }
+
+        impl dagger.Wire for StandIn {
+            fn decode(c: std.json.Cursor) -> StandIn fails { dagger.Error } {
+                StandIn { text: dagger.member<str>(c, "text")?, items: dagger.member<Vec<str>>(c, "items")?, maybe: dagger.member<Option<i64>>(c, "maybe")?, object: dagger.member<dagger.Directory>(c, "object")? }
+            }
+            fn encode(x: Self, mut out: dagger.Text) {
+                dagger.Wire.encode(x.text, mut out)
+                dagger.Wire.encode(x.items, mut out)
+                dagger.Wire.encode(x.maybe, mut out)
+                dagger.Wire.encode(x.object, mut out)
+            }
+        }
+
+        pub fn main() -> u8 {
+            provide { std.sys.Host, std.tasks.PoolTasks } {
+                try {
+                    let call = dagger.Call.read()?
+                    let session = dagger.Session.from_env()?
+                    provide { dagger.Engine.Live(move session) } {
+                        let out = dagger.Text.new()
+                        run(call, mut out)?
+                        dagger.reply(out)?
+                    }
+                    0
+                } catch {
+                    e => {
+                        dagger.report(e)
+                        2
+                    }
+                }
+            }
+        }
+
+        priv fn run(call: dagger.Call, mut out: dagger.Text) needs { dagger.Engine } fails { dagger.Error } {
+            if !call.runs("", "") { fail call.unknown() }
+            let this = call.receiver<StandIn>()?
+            let on = if call.has("on") { call.argument<bool>("on")? } else { false }
+            let made = dagger.container()
+                .from(this.text)
+                .with_env_variable("a", "b")
+                .with_workdir("/src")
+                .with_directory("/src", this.object)
+                .with_mounted_directory("/mnt", dagger.directory().with_new_file("a", "b"))
+                .with_exec(this.items, expect: if on { .Any } else { .Success })
+            dagger.Wire.encode(made.stdout()?, mut out)
+            dagger.Wire.encode(made.file("/a").contents()?, mut out)
+            dagger.Wire.encode(made.directory("/a").entries()?, mut out)
+            dagger.Wire.encode(this, mut out)
+            dagger.Wire.encode(made.sync()?, mut out)
+        }
+        """)
+    out
+}
+
+/// Whether a function is called on an object of its type. Another one, but for `new`, is the
+/// module's own helper.
+priv fn is_method(f: Function) -> bool { f.name != "new" && !f.params.is_empty() && is_receiver(f, f.params[0]) }
+
+priv fn effects(m: Module, f: Function, mut needs: Vec<str>) -> str {
+    let row: Vec<str> = ["dagger.Engine"]
+    for n in f.needs {
+        // A service of the module's own namespace is named from outside it here.
+        let own = !n.contains(".") || (!n.starts_with("std.") && !n.starts_with("dagger.") && !n.starts_with("${m.ns}."))
+        let full = if own { "${m.ns}.$n" } else { n.clone() }
+        if !row.contains(full) { row.push(full.clone()) }
+        if !needs.contains(full) { needs.push(full) }
+    }
+    " needs { ${std.text.join(row, ", ")} } fails { dagger.Error }"
+}
+
+/// Writes a `let` for each parameter, and returns the arguments that pass them on.
+priv fn argument_lets(m: Module, params: Vec<Slot>, method: bool, mut out: str) -> Vec<str> fails { Refused } {
+    let args: Vec<str> = []
+    for i in 0..params.len() {
+        if method && i == 0 { continue }
+        let p = params[i]
+        let key = quoted(p.name.replace("r#", ""))
+        let kind = m.code(p.of)?
+        let name = "arg_${p.name.replace("r#", "")}"
+        if !p.fallback.is_empty() { out.push("    let $name: $kind = if call.has($key) { call.argument<$kind>($key)? } else { ${default_code(m, p)} }\n") }
+        else { out.push("    let $name = call.argument<$kind>($key)?\n") }
+        args.push(if p.mode.is_empty() { name } else { "${p.mode} $name" })
+    }
+    args
+}
+
+/// A default as code outside the module's namespace: a bare name gets it.
+priv fn default_code(m: Module, p: Slot) -> str {
+    let t = p.fallback
+    let named = std.text.is_ascii_upper(t.byte(0)) && !t.starts_with("Vec") && !t.starts_with("Option") && !t.starts_with("Map")
+    if named { "${m.ns}.$t" } else { t.clone() }
+}
+
+/// The call of the module's function, its failures as the API's error, and its result.
+priv fn call_and_reply(call: str, f: Function, m: Module) -> str {
+    let arms: str = ""
+    let others: Vec<str> = []
+    let api = false
+    for e in f.fails {
+        if e == "dagger.Error" {
+            api = true
+            arms.push("        dagger.Error { message, extensions } => fail dagger.Error { message: message.clone(), extensions: extensions.clone() }\n")
+        } else if e == "std.sys.IoError" { arms.push("        std.sys.IoError { path, kind } => fail dagger.io_error(path, kind)\n") }
+        else { others.push(e.clone()) }
+    }
+    if others.len() == 1 {
+        let name = m.own_name(others[0])
+        // Only a type that shows itself can say what went wrong.
+        if m.source.shows.contains(name) { arms.push("        e => fail dagger.error(\"$$e\")\n") }
+        else { arms.push("        _ => fail dagger.error(${quoted(name)})\n") }
+    } else {
+        for o in others {
+            let name = m.own_name(o)
+            let code = if o.starts_with("std.") || o.starts_with("${m.ns}.") { o.clone() } else { "${m.ns}.$o" }
+            arms.push("        $code { .. } => fail dagger.error(${quoted(name)})\n")
+        }
+    }
+    let only_api = api && f.fails.len() == 1
+    let run_it = if f.fails.is_empty() { call.clone() } else if only_api { "$call?" } else { "$call catch {\n$arms    }" }
+    if f.returns is .None || nothing(f) { "    $run_it\n    out.push(\"null\")\n" } else { "    let result = $run_it\n    dagger.Wire.encode(result, mut out)\n" }
+}
+
+priv fn nothing(f: Function) -> bool { if f.returns is .Some(w) { w.name == "()" } else { true } }
+
+priv fn constructor(m: Module, s: Struct) -> Option<Function> {
+    for f in m.functions_of(s.name) { if f.name == "new" { return .Some(f.clone()) } }
+    .None
+}
+
+/// Without a `new`, the main object is made from its public fields.
+priv fn constructor_body(m: Module, s: Struct, mut needs: Vec<str>) -> str fails { Refused } {
+    let out: str = ""
+    if constructor(m, s) is .Some(f) {
+        out.push("\npriv fn create(call: dagger.Call, mut out: dagger.Text)${effects(m, f, mut needs)} {\n")
+        let args = argument_lets(m, f.params, false, mut out)?
+        out.push(call_and_reply("${m.ns}.${s.name}.new(${std.text.join(args, ", ")})", f, m))
+    } else {
+        out.push("\npriv fn create(call: dagger.Call, mut out: dagger.Text) fails { dagger.Error } {\n")
+        let fields = [f.clone() for f in s.fields if f.shown]
+        for f in s.fields {
+            if !f.shown && f.fallback.is_empty() { fail refused("${f.at}: the field ${s.name}.${f.name} is hidden and has no default: declare `pub fn ${s.name}.new(...) -> ${s.name}`, or give it a default") }
+        }
+        let _ = argument_lets(m, fields, false, mut out)?
+        let set = ["${f.name}: arg_${f.name.replace("r#", "")}" for f in fields]
+        out.push("    let result = ${m.ns}.${s.name} { ${std.text.join(set, ", ")} }\n    dagger.Wire.encode(result, mut out)\n")
+    }
+    out.push("}\n")
+    out
+}
+
+priv fn object_wire(m: Module, s: Struct) -> str fails { Refused } {
+    let name = s.name
+    let out: str = "\nimpl dagger.Wire for $name {\n    fn decode(c: std.json.Cursor) -> $name fails { dagger.Error } {\n"
+    if s.fields.is_empty() { out.push("        let _ = c\n        $name {}\n") } else {
+        out.push("        $name {\n")
+        for f in s.fields { out.push("            ${f.name}: dagger.member<${m.code(f.of)?}>(c, ${quoted(f.name.replace("r#", ""))})?\n") }
+        out.push("        }\n")
+    }
+    out.push("    }\n    fn encode(x: Self, mut out: dagger.Text) {\n        out.push(\"{\")\n")
+    if s.fields.is_empty() { out.push("        let _ = x\n") }
+    for i in 0..s.fields.len() {
+        let f = s.fields[i]
+        out.push("        out.push(${quoted("${if i > 0 { "," } else { "" }}\"${f.name.replace("r#", "")}\":")})\n        dagger.Wire.encode(x.${f.name}, mut out)\n")
+    }
+    out.push("        out.push(\"}\")\n    }\n}\n")
+    out
+}
+
+priv fn enum_wire(m: Module, e: Enum) -> str {
+    let name = e.name
+    let out: str = "\nimpl dagger.Wire for $name {\n    fn decode(c: std.json.Cursor) -> $name fails { dagger.Error } {\n        let name = dagger.Wire.decode<str>(c)?\n"
+    for v in e.members { out.push("        if name == ${quoted(v.name)} { return .${v.name} }\n") }
+    out.push("        fail dagger.mismatch(c, ${quoted("a member of ${last_word(name)}")})\n    }\n    fn encode(x: Self, mut out: dagger.Text) {\n        out.push_json(match x {\n")
+    for v in e.members { out.push("            .${v.name} => ${quoted(v.name)}\n") }
+    out.push("        })\n    }\n}\n")
+    let _ = m
+    out
+}
+
+// ── The entrypoint's types ─────────────────────────────────────────────────────────────────
+
+/// The types of the module as the entrypoint declares them to the engine.
+pub fn Module.types(m: Module) -> str fails { Refused } {
+    let out: str = "# Code generated by dagger. DO NOT EDIT.\n\ntype ModuleTypes {\n  pub all: [TypeDef!]! {\n    [\n"
+    for i in m.objects {
+        let s = m.source.structs[i]
+        let notes = read_notes(s.doc)
+        out.push("      typeDef.withObject(${json(last_word(s.name))}${option("description", notes.text)})\n")
+        for f in s.fields {
+            if !f.shown { continue }
+            let field = read_notes(f.doc)
+            out.push("        .withField(${json(f.name.replace("r#", ""))}, ${type_ref(m, f.of)?}${option("description", field.text)}${option("deprecated", field.value("deprecated"))})\n")
+        }
+        for f in m.functions_of(s.name) {
+            if is_method(f) { out.push("        .withFunction(\n${function_def(m, f, f.name.replace("r#", ""), "", true)?}        )\n") }
+        }
+        if i == m.main {
+            let returned = "typeDef.withObject(${json(last_word(s.name))})"
+            let f = constructor(m, s).unwrap_or(Function { owner: s.name.clone(), name: "new", doc: "", params: [f.clone() for f in s.fields if f.shown], returns: .None, needs: [], fails: [], shown: true, at: s.at.clone() })
+            out.push("        .withConstructor(\n${function_def(m, f, "", returned, false)?}        )\n")
+        }
+        out.push("      ,\n")
+    }
+    for i in m.enums {
+        let e = m.source.enums[i]
+        out.push("      typeDef.withEnum(${json(last_word(e.name))}${option("description", read_notes(e.doc).text)})\n")
+        for v in e.members {
+            let notes = read_notes(v.doc)
+            out.push("        .withEnumMember(${json(v.name)}, value: ${json(v.name)}${option("description", notes.text)}${option("deprecated", notes.value("deprecated"))})\n")
+        }
+        out.push("      ,\n")
+    }
+    out.push("    ]\n  }\n}\n")
+    out.replace("\n      ,\n", ",\n")
+}
+
+priv fn json(text: str) -> str { std.json.encode(text) }
+priv fn option(name: str, value: str) -> str { if value.is_empty() { "" } else { ", $name: ${json(value)}" } }
+
+priv fn function_def(m: Module, f: Function, name: str, returned: str, method: bool) -> str fails { Refused } {
+    let returns = if !returned.is_empty() { returned.clone() } else if f.returns is .Some(w) { type_ref(m, w)? } else { "typeDef.withOptional(true).withKind(TypeDefKind.VOID_KIND)" }
+    let out: str = "          function(${json(name)}, $returns)\n"
+    let notes = read_notes(f.doc)
+    if !notes.text.is_empty() { out.push("            .withDescription(${json(notes.text)})\n") }
+    for p in notes.pragmas {
+        if p.0 == "check" { out.push("            .withCheck\n") }
+        else if p.0 == "generate" { out.push("            .withGenerator\n") }
+        else if p.0 == "up" { out.push("            .withUp\n") }
+        else if p.0 == "deprecated" { out.push("            .withDeprecated(reason: ${json(notes.value("deprecated"))})\n") }
+        else if p.0 == "cache" {
+            let policy = notes.value("cache")
+            if policy == "never" { out.push("            .withCachePolicy(FunctionCachePolicy.NEVER)\n") }
+            else if policy == "session" { out.push("            .withCachePolicy(FunctionCachePolicy.PER_SESSION)\n") }
+            else { out.push("            .withCachePolicy(FunctionCachePolicy.DEFAULT, timeToLive: ${json(policy)})\n") }
+        }
+        else { fail refused("${f.at}: `+${p.0}` is no pragma of a function: use +check, +generate, +up, +cache or +deprecated") }
+    }
+    for i in 0..f.params.len() {
+        if method && i == 0 { continue }
+        out.push(argument_def(m, f.params[i])?)
+    }
+    out
+}
+
+priv fn argument_def(m: Module, p: Slot) -> str fails { Refused } {
+    let notes = read_notes(p.doc)
+    let default = default_json(m, p)
+    let path = notes.value("default_path")
+    let address = notes.value("default_address")
+    for n in notes.pragmas {
+        if !among(["default_path", "default_address", "ignore", "deprecated"], n.0) { fail refused("${p.at}: `+${n.0}` is no pragma of a parameter: use +default_path, +default_address, +ignore or +deprecated") }
+    }
+    // A default the API cannot show makes the argument optional, and the dispatcher fills it in.
+    let hidden = !p.fallback.is_empty() && default is .None
+    let kind = if hidden && p.of.name != "Option" { type_ref(m, Written { name: "Option", args: [p.of.clone()] })? } else { type_ref(m, p.of)? }
+    let out: str = "            .withArg(${json(p.name.replace("r#", ""))}, $kind${option("description", notes.text)}"
+    if default is .Some(d) { out.push(", defaultValue: (${json(d)} :: Dagger.JSON!)") }
+    out.push(option("defaultPath", path))
+    out.push(option("defaultAddress", address))
+    let ignore = notes.list("ignore")
+    if !ignore.is_empty() { out.push(", ignore: ${json_list(ignore)}") }
+    out.push(option("deprecated", notes.value("deprecated")))
+    out.push(")\n")
+    out
+}
+
+priv fn json_list(items: Vec<str>) -> str {
+    let texts = [json(i) for i in items]
+    "[${std.text.join(texts, ", ")}]"
+}
+
+/// A default as JSON, when it is a literal: text without interpolation, a number, a boolean, a
+/// list of those, or a member of one of the module's enums.
+priv fn default_json(m: Module, p: Slot) -> Option<str> {
+    let t = p.fallback
+    if t.is_empty() || t == ".None" { return .None }
+    let w = if p.of.name == "Option" && p.of.args.len() == 1 { p.of.args[0].clone() } else { p.of.clone() }
+    for e in m.source.enums {
+        if e.name != m.own_name(w.name) { continue }
+        for v in e.members { if t == ".${v.name}" || t.ends_with("${e.name}.${v.name}") { return .Some(json(v.name)) } }
+    }
+    // Every other literal of the language that JSON has is written the same way.
+    if w.name == "str" && (t.contains("$") || !t.starts_with("\"")) { return .None }
+    if (std.json.Cursor.new(t).at_end()) { return .None }
+    let c = std.json.Cursor.new(t)
+    let whole = try { c.raw()?.len() == t.len() } catch { std.json.Bad { .. } => false }
+    if !whole || t.contains("$") { .None } else { .Some(t.clone()) }
+}
+
+priv fn type_ref(m: Module, w: Written) -> str fails { Refused } {
+    if w.name == "Option" && w.args.len() == 1 { return "typeDef.withOptional(true)${type_call(m, w.args[0])?}" }
+    "typeDef${type_call(m, w)?}"
+}
+
+priv fn type_call(m: Module, w: Written) -> str fails { Refused } {
+    if w.name == "Vec" && w.args.len() == 1 { return ".withListOf(${type_ref(m, w.args[0])?})" }
+    if w.name == "Option" { fail refused("${m.name}: Option<${w.args[0].text()}> is no type of the API inside another Option") }
+    let k = m.known(w, w.name)?
+    match k.of {
+        .Text => ".withKind(TypeDefKind.STRING_KIND)"
+        .Integer => ".withKind(TypeDefKind.INTEGER_KIND)"
+        .Number => ".withKind(TypeDefKind.FLOAT_KIND)"
+        .Boolean => ".withKind(TypeDefKind.BOOLEAN_KIND)"
+        .Nothing => ".withOptional(true).withKind(TypeDefKind.VOID_KIND)"
+        .Object => ".withObject(${json(k.api)})"
+        .Enum => ".withEnum(${json(k.api)})"
+        .Interface => ".withInterface(${json(k.api)})"
+        .Scalar => ".withScalar(${json(k.api)})"
+    }
+}

@@ -1,0 +1,383 @@
+/// The declarations of a module's source: its structs, enums and functions, with their comments.
+namespace codegen
+
+/// A type as it is written: its name with its arguments, `Vec` and `Option` among them.
+pub struct Written { pub name: str, pub args: Vec<Written> }
+
+pub struct Slot {
+    pub name: str
+    pub doc: str
+    pub of: Written
+    /// The text of the default, or empty.
+    pub fallback: str
+    pub shown: bool
+    /// `mut`, `move` or empty.
+    pub mode: str
+    pub at: str
+}
+
+/// Every name is a full one until [[Module.find]] knows the module's namespace.
+pub struct Struct { pub name: str, pub doc: str, pub fields: Vec<Slot>, pub shown: bool, pub at: str }
+pub struct Enum { pub name: str, pub doc: str, pub members: Vec<Slot>, pub plain: bool, pub shows: bool, pub shown: bool, pub at: str }
+
+/// `owner` is the full name of the type a function belongs to, or its namespace.
+pub struct Function {
+    pub owner: str
+    pub name: str
+    pub doc: str
+    pub params: Vec<Slot>
+    pub returns: Option<Written>
+    pub needs: Vec<str>
+    pub fails: Vec<str>
+    pub shown: bool
+    pub at: str
+}
+
+pub struct Source { pub structs: Vec<Struct>, pub enums: Vec<Enum>, pub functions: Vec<Function>, pub shows: Vec<str> }
+
+priv struct Reader { tokens: Vec<Token>, at: u64, file: str }
+
+priv fn kind_at(r: Reader) -> Option<Kind> { if r.at < r.tokens.len() { .Some(r.tokens[r.at].kind) } else { .None } }
+priv fn is_at(r: Reader, text: str) -> bool { r.at < r.tokens.len() && r.tokens[r.at].text == text }
+priv fn text_at(r: Reader) -> str { if r.at < r.tokens.len() { r.tokens[r.at].text.clone() } else { "" } }
+priv fn place(r: Reader) -> str {
+    let i = if r.at < r.tokens.len() { r.at } else if r.tokens.is_empty() { 0 } else { r.tokens.len() - 1 }
+    if r.tokens.is_empty() { r.file.clone() } else { "${r.file}:${r.tokens[i].line}" }
+}
+priv fn take(mut r: Reader, text: str) -> bool {
+    if !is_at(r, text) { return false }
+    r.at += 1
+    true
+}
+priv fn expect(mut r: Reader, text: str) fails { Refused } {
+    if !take(mut r, text) { fail refused("${place(r)}: expected `$text`, found `${text_at(r)}`") }
+}
+
+/// Adds the declarations of one file.
+pub fn read_source(mut s: Source, file: str, text: str) fails { Refused } {
+    let r = Reader { tokens: lex(text), at: 0, file: file.clone() }
+    let namespace_: str = ""
+    let docs: str = ""
+    let shows = false
+    while r.at < r.tokens.len() {
+        if kind_at(r) is .Some(.Doc) {
+            docs.push(comment_text(text_at(r)))
+            docs.push("\n")
+            r.at += 1
+            continue
+        }
+        if kind_at(r) is .Some(.Comment) {
+            r.at += 1
+            continue
+        }
+        if is_at(r, "@") {
+            let start = r.at
+            skip_attribute(mut r)
+            for i in start..r.at { if r.tokens[i].text == "Show" { shows = true } }
+            continue
+        }
+        if take(mut r, "namespace") {
+            namespace_ = read_path(mut r)?
+            let _ = take(mut r, ";")
+            docs = ""
+            continue
+        }
+        let at = place(r)
+        let shown = take(mut r, "pub")
+        let _ = take(mut r, "priv")
+        let _ = take(mut r, "linear")
+        if take(mut r, "struct") {
+            let name = full_name(read_path(mut r)?, namespace_)
+            if is_at(r, "<") { skip_angles(mut r) }
+            if is_at(r, "{") {
+                let fields = read_fields(mut r)?
+                if shows { s.shows.push(name.clone()) }
+                s.structs.push(Struct { name, doc: docs.clone(), fields, shown, at })
+            }
+        } else if take(mut r, "enum") {
+            let name = full_name(read_path(mut r)?, namespace_)
+            if is_at(r, "<") { skip_angles(mut r) }
+            let plain = true
+            let members = read_members(mut r, mut plain)?
+            if shows { s.shows.push(name.clone()) }
+            s.enums.push(Enum { name, doc: docs.clone(), members, plain, shows, shown, at })
+        } else if take(mut r, "fn") {
+            let f = read_function(mut r, namespace_)?
+            f.doc = docs.clone()
+            f.shown = shown
+            f.at = at
+            s.functions.push(move f)
+            skip_item(mut r)
+        } else {
+            if is_at(r, "impl") { note_show(mut s, r, namespace_) }
+            r.at += 1
+            skip_item(mut r)
+        }
+        docs = ""
+        shows = false
+    }
+}
+
+/// Notes a type with a hand-written `impl std.Show for T`.
+priv fn note_show(mut s: Source, r: Reader, namespace_: str) {
+    let i = r.at
+    let show = false
+    let name: str = ""
+    let after = false
+    while i < r.tokens.len() && r.tokens[i].text != "{" {
+        if r.tokens[i].text == "Show" { show = true }
+        else if r.tokens[i].text == "for" { after = true }
+        else if after { name.push(r.tokens[i].text) }
+        i += 1
+    }
+    if show { s.shows.push(full_name(name, namespace_)) }
+}
+
+/// A comment's text, without its marks.
+priv fn comment_text(c: str) -> str {
+    let t: view str = if c.starts_with("///") { c[3..] } else { c[2..] }
+    if t.starts_with(" ") { t[1..].clone() } else { t.to_owned() }
+}
+
+/// The full name of what `namespace_` declares as `path`, which can repeat the namespace.
+priv fn full_name(path: str, namespace_: str) -> str { if namespace_.is_empty() || path.starts_with("$namespace_.") { path.clone() } else { "$namespace_.$path" } }
+
+priv fn read_path(mut r: Reader) -> str fails { Refused } {
+    let out: str = ""
+    loop {
+        if !(kind_at(r) is .Some(.Word)) { fail refused("${place(r)}: expected a name, found `${text_at(r)}`") }
+        out.push(text_at(r))
+        r.at += 1
+        if !(is_at(r, ".") && r.at + 1 < r.tokens.len() && r.tokens[r.at + 1].kind is .Word) { return out }
+        out.push(".")
+        r.at += 1
+    }
+}
+
+priv fn skip_attribute(mut r: Reader) {
+    r.at += 1
+    while kind_at(r) is .Some(.Word) || is_at(r, ".") { 
+        if r.at > 0 && r.tokens[r.at].first { return }
+        r.at += 1
+        if is_at(r, "(") {
+            skip_group(mut r)
+            return
+        }
+    }
+}
+
+/// Skips the bracketed group the reader is at.
+priv fn skip_group(mut r: Reader) {
+    let depth: u64 = 0
+    while r.at < r.tokens.len() {
+        let t = text_at(r)
+        let mark = kind_at(r) is .Some(.Mark)
+        r.at += 1
+        if !mark { continue }
+        if t == "(" || t == "[" || t == "{" { depth += 1 }
+        if t == ")" || t == "]" || t == "}" {
+            depth -= 1
+            if depth == 0 { return }
+        }
+    }
+}
+
+priv fn skip_angles(mut r: Reader) {
+    let depth: u64 = 0
+    while r.at < r.tokens.len() {
+        if is_at(r, "<") { depth += 1 }
+        if is_at(r, ">") { depth -= 1 }
+        r.at += 1
+        if depth == 0 { return }
+    }
+}
+
+/// Skips to the next declaration: a word, attribute or doc that starts a line outside brackets.
+priv fn skip_item(mut r: Reader) {
+    while r.at < r.tokens.len() {
+        if is_at(r, "(") || is_at(r, "[") || is_at(r, "{") {
+            skip_group(mut r)
+            continue
+        }
+        if r.tokens[r.at].first && (starts_item(text_at(r)) || kind_at(r) is .Some(.Doc)) { return }
+        r.at += 1
+    }
+}
+
+priv fn starts_item(word: str) -> bool {
+    for w in ["namespace", "pub", "priv", "fn", "struct", "enum", "linear", "const", "test", "prop", "type", "trait", "impl", "service", "shareable", "layer", "bundle", "extern", "@"] {
+        if w == word { return true }
+    }
+    false
+}
+
+pub fn Written.text(w: Written) -> str {
+    if w.name == "()" { return "()" }
+    if w.args.is_empty() { return w.name.clone() }
+    let args = [a.text() for a in w.args]
+    "${w.name}<${std.text.join(args, ", ")}>"
+}
+
+priv fn read_type(mut r: Reader) -> Written fails { Refused } {
+    if take(mut r, "(") {
+        expect(mut r, ")")?
+        return Written { name: "()", args: [] }
+    }
+    if !(kind_at(r) is .Some(.Word)) || is_at(r, "view") { fail refused("${place(r)}: a Dagger module cannot carry a value of type `${text_at(r)}...`: use a named type, `Vec` or `Option`") }
+    let name = read_path(mut r)?
+    let args: Vec<Written> = []
+    if take(mut r, "<") {
+        loop {
+            args.push(read_type(mut r)?)
+            if take(mut r, ">") { break }
+            expect(mut r, ",")?
+        }
+    }
+    let plain = if name.starts_with("std.") && (name == "std.Vec" || name == "std.Option") { name[4..].clone() } else { name.clone() }
+    Written { name: plain, args }
+}
+
+/// Reads a type, or a stand-in for one a module cannot carry, which matters only once the
+/// declaration turns out to be part of the module's API.
+priv fn read_any_type(mut r: Reader) -> Written {
+    let start = r.at
+    let copy = Reader { tokens: r.tokens.clone(), at: r.at, file: r.file.clone() }
+    let tried = try read_type(mut copy)
+    if tried is .Ok(w) {
+        r.at = copy.at
+        return w.clone()
+    }
+    let out: str = ""
+    let depth: u64 = 0
+    while r.at < r.tokens.len() {
+        let t = text_at(r)
+        if depth == 0 && (t == "," || t == ")" || t == "}" || t == "=" || t == "{") { break }
+        if depth == 0 && r.at > start && r.tokens[r.at].first { break }
+        if t == "(" || t == "[" || t == "<" { depth += 1 }
+        if (t == ")" || t == "]" || t == ">") && depth > 0 { depth -= 1 }
+        out.push(t)
+        r.at += 1
+    }
+    Written { name: "?$out", args: [] }
+}
+
+/// Reads a default's text: up to a comma or the end of its line, outside brackets.
+priv fn read_default(mut r: Reader) -> str {
+    let out: str = ""
+    let start = r.at
+    while r.at < r.tokens.len() {
+        if is_at(r, ",") || is_at(r, ")") || is_at(r, "}") { break }
+        if r.at > start && r.tokens[r.at].first { break }
+        let begin = r.at
+        if is_at(r, "(") || is_at(r, "[") || is_at(r, "{") { skip_group(mut r) } else { r.at += 1 }
+        for i in begin..r.at {
+            if i > start && r.tokens[i].from > r.tokens[i - 1].to { out.push(" ") }
+            out.push(r.tokens[i].text)
+        }
+    }
+    out
+}
+
+/// Reads the comments before a field, a member or a parameter.
+priv fn read_comments(mut r: Reader) -> str {
+    let out: str = ""
+    while kind_at(r) is .Some(.Doc) || kind_at(r) is .Some(.Comment) {
+        out.push(comment_text(text_at(r)))
+        out.push("\n")
+        r.at += 1
+    }
+    out
+}
+
+priv fn read_fields(mut r: Reader) -> Vec<Slot> fails { Refused } {
+    let fields: Vec<Slot> = []
+    expect(mut r, "{")?
+    loop {
+        let doc = read_comments(mut r)
+        if take(mut r, "}") { return fields }
+        if is_at(r, "@") {
+            skip_attribute(mut r)
+            continue
+        }
+        let at = place(r)
+        let shown = take(mut r, "pub")
+        let _ = take(mut r, "priv")
+        let name = text_at(r)
+        r.at += 1
+        expect(mut r, ":")?
+        let of = read_any_type(mut r)
+        let fallback = if take(mut r, "=") { read_default(mut r) } else { "" }
+        let _ = take(mut r, ",")
+        fields.push(Slot { name, doc, of, fallback, shown, mode: "", at })
+    }
+}
+
+priv fn read_members(mut r: Reader, mut plain: bool) -> Vec<Slot> fails { Refused } {
+    let members: Vec<Slot> = []
+    expect(mut r, "{")?
+    loop {
+        let doc = read_comments(mut r)
+        if take(mut r, "}") { return members }
+        if is_at(r, "@") {
+            skip_attribute(mut r)
+            continue
+        }
+        let at = place(r)
+        let name = text_at(r)
+        r.at += 1
+        if is_at(r, "(") || is_at(r, "{") {
+            plain = false
+            skip_group(mut r)
+        }
+        let _ = take(mut r, ",")
+        members.push(Slot { name, doc, of: Written { name: "()", args: [] }, fallback: "", shown: true, mode: "", at })
+    }
+}
+
+priv fn read_function(mut r: Reader, namespace_: str) -> Function fails { Refused } {
+    let at = place(r)
+    let path = full_name(read_path(mut r)?, namespace_)
+    let words = path.split(".")
+    let name = words[words.len() - 1].clone()
+    let owner_ = if words.len() > 1 { path[0..path.len() - name.len() - 1].clone() } else { "" }
+    if is_at(r, "<") { skip_angles(mut r) }
+    let params: Vec<Slot> = []
+    expect(mut r, "(")?
+    loop {
+        let doc = read_comments(mut r)
+        if take(mut r, ")") { break }
+        if is_at(r, "@") {
+            skip_attribute(mut r)
+            continue
+        }
+        let at = place(r)
+        let mode = if take(mut r, "mut") { "mut" } else if take(mut r, "move") { "move" } else { "" }
+        let name = text_at(r)
+        r.at += 1
+        expect(mut r, ":")?
+        let of = read_any_type(mut r)
+        let fallback = if take(mut r, "=") { read_default(mut r) } else { "" }
+        let _ = take(mut r, ",")
+        params.push(Slot { name, doc, of, fallback, shown: true, mode, at })
+    }
+    let returns: Option<Written> = .None
+    if is_at(r, "-") && r.at + 1 < r.tokens.len() && r.tokens[r.at + 1].text == ">" {
+        r.at += 2
+        returns = .Some(read_any_type(mut r))
+    }
+    let needs = if take(mut r, "needs") { read_row(mut r)? } else { Vec.new<str>() }
+    let fails = if take(mut r, "fails") { read_row(mut r)? } else { Vec.new<str>() }
+    Function { owner: owner_, name, doc: "", params, returns, needs, fails, shown: false, at }
+}
+
+priv fn read_row(mut r: Reader) -> Vec<str> fails { Refused } {
+    let row: Vec<str> = []
+    expect(mut r, "{")?
+    loop {
+        let _ = read_comments(mut r)
+        if take(mut r, "}") { return row }
+        row.push(read_path(mut r)?)
+        if is_at(r, "<") { skip_angles(mut r) }
+        let _ = take(mut r, ",")
+    }
+}

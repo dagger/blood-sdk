@@ -1,0 +1,7 @@
+Package {
+    name: "{{namespace}}"
+    entry: "{{namespace}}.dispatch.main"
+    deps: [
+        Dep { name: "dagger" }
+    ]
+}

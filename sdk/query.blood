@@ -1,0 +1,253 @@
+/// Building and running API queries. An object of the API is a query not yet run: each function
+/// that returns an object extends its query, and each function that returns a value runs it.
+namespace dagger
+
+/// A Dagger module whose types a query uses: the engine must serve it before the query runs.
+pub struct Target {
+    pub name: str
+    pub address: str
+    pub pin: str = ""
+}
+
+/// A chain of selected fields. `closes` counts the braces its text opened, and `path` names
+/// the fields that lead to its value in the response.
+pub struct Query {
+    priv text: Text
+    priv path: Vec<str>
+    priv closes: u64
+    /// Whether the last field has arguments, so its list is still open.
+    priv in_args: bool
+    /// The ID this query loads, while nothing is selected on the object, or empty.
+    priv loaded: str
+    /// Whether the engine evaluates a field of the chain again on each use, so that no ID of the
+    /// object can be remembered.
+    priv volatile: bool
+    priv targets: Vec<Target>
+}
+
+/// The root of the API.
+pub fn Query.root() -> Query {
+    Query { text: Text.new(), path: [], closes: 0, in_args: false, loaded: "", volatile: false, targets: [] }
+}
+
+/// The object of type `kind` with this ID.
+pub fn Query.node(id: str, kind: str) -> Query {
+    let q = Query.root().field("node")
+    q.arg("id", id)
+    q.text.push("){...on ")
+    q.text.push(kind)
+    q.in_args = false
+    q.closes += 1
+    q.loaded = id.clone()
+    q
+}
+
+/// The query with `target` among the modules it uses.
+pub fn Query.with_target(q: Query, name: str, address: str, pin: str) -> Query {
+    let next = q.clone()
+    for t in next.targets {
+        if t.address == address { return next }
+    }
+    next.targets.push(Target { name: name.clone(), address: address.clone(), pin: pin.clone() })
+    next
+}
+
+/// The query with `name` selected on its object.
+pub fn Query.field(q: Query, name: str) -> Query {
+    let next = q.clone()
+    if next.in_args {
+        next.text.push(")")
+        next.in_args = false
+    }
+    if !next.path.is_empty() {
+        next.text.push("{")
+        next.closes += 1
+    }
+    next.text.push(name)
+    next.path.push(name.clone())
+    next.loaded = ""
+    next
+}
+
+/// Marks the last field as one the engine evaluates on each use.
+pub fn Query.reevaluate(mut q: Query) { q.volatile = true }
+
+/// Adds an argument to the last field.
+pub fn Query.arg<T: Input>(mut q: Query, name: str, value: T) {
+    q.text.push(if q.in_args { "," } else { "(" })
+    q.in_args = true
+    q.text.push(name)
+    q.text.push(":")
+    Input.put(value, mut q.text)
+}
+
+/// The whole document, once its IDs are known.
+priv fn document(q: Query, move text: str) -> str {
+    let out: str = "{"
+    out.push(text)
+    if q.in_args { out.push(")") }
+    for _ in 0..q.closes + 1 { out.push("}") }
+    out
+}
+
+/// A value that can be an argument of an API field.
+pub trait Input {
+    fn put(x: Self, mut out: Text);
+}
+
+impl Input for str { fn put(x: Self, mut out: Text) { out.push_json(x) } }
+impl Input for i64 { fn put(x: Self, mut out: Text) { out.push("$x") } }
+impl Input for f64 { fn put(x: Self, mut out: Text) { out.push(std.json.encode(x)) } }
+impl Input for bool { fn put(x: Self, mut out: Text) { out.push(if x { "true" } else { "false" }) } }
+impl<T: Input> Input for Vec<T> {
+    fn put(x: Self, mut out: Text) {
+        out.push("[")
+        for i in 0..x.len() {
+            if i > 0 { out.push(",") }
+            Input.put(x[i], mut out)
+        }
+        out.push("]")
+    }
+}
+impl<T: Input> Input for Option<T> {
+    fn put(x: Self, mut out: Text) {
+        match x {
+            .Some(v) => Input.put(v, mut out)
+            .None => out.push("null")
+        }
+    }
+}
+
+/// The response to this query, as JSON text.
+priv fn response(q: Query) -> str needs { Engine } fails { Error } {
+    for t in q.targets { serve(t)? }
+    let text = q.text.finish()?
+    Engine.execute(document(q, move text))?
+}
+
+/// The value this query selects.
+pub fn Query.read<T: Wire>(q: Query) -> T needs { Engine } fails { Error } {
+    let data = response(q)?
+    let c = dig(std.json.Cursor.new(data), q.path) catch { std.json.Bad { .. } => fail unreadable_response(data) }
+    Wire.decode<T>(c)?
+}
+
+/// Runs this query, whose value says nothing.
+pub fn Query.run(q: Query) needs { Engine } fails { Error } {
+    let _ = response(q)?
+}
+
+/// The ID of the object this query is for.
+pub fn Query.id(q: Query) -> str needs { Engine } fails { Error } {
+    let ids = resolve([q.clone()])?
+    ids[0].clone()
+}
+
+/// The IDs of the objects in the list this query is for.
+pub fn Query.ids(q: Query) -> Vec<str> needs { Engine } fails { Error } {
+    let data = response(q.field("id"))?
+    try {
+        let ids: Vec<str> = []
+        let list = dig(std.json.Cursor.new(data), q.path)?
+        if list.kind()? is .Null { return ids }
+        while list.next_elem()? is .Some(item) { ids.push(item.field("id")?.as_str()?) }
+        ids
+    } catch { std.json.Bad { .. } => fail unreadable_response(data) }
+}
+
+/// Whether there is an object: a field can return none.
+pub fn Query.exists(q: Query) -> bool needs { Engine } fails { Error } {
+    let data = response(q.field("id"))?
+    try { !(dig(std.json.Cursor.new(data), q.path)?.kind()? is .Null) } catch { std.json.Bad { .. } => fail unreadable_response(data) }
+}
+
+/// The IDs of objects, asked for in one request. The engine resolves the objects of a request
+/// side by side, and an object asked for before is not asked for again.
+pub fn resolve(queries: [Query]) -> Vec<str> needs { Engine } fails { Error } {
+    let ids: Vec<str> = []
+    // The queries still to run, and where their IDs go.
+    let pending: Vec<Query> = []
+    let slots: Vec<u64> = []
+    for i in 0..queries.len() {
+        ids.push(queries[i].loaded.clone())
+        if queries[i].loaded.is_empty() {
+            for t in queries[i].targets { serve(t)? }
+            pending.push(queries[i].field("id"))
+            slots.push(i)
+        }
+    }
+    if pending.is_empty() { return ids }
+    let unfinished: Vec<Text> = [q.text.clone() for q in pending]
+    let texts = finish_all(unfinished)?
+    let request: str = "{"
+    // The pending query of each alias in the request, and the alias of each pending query.
+    let asked: Vec<u64> = []
+    let alias: Vec<Option<u64>> = []
+    for i in 0..pending.len() {
+        if !pending[i].volatile {
+            if Engine.recall(texts[i]) is .Some(id) {
+                ids[slots[i]] = id
+                alias.push(.None)
+                continue
+            }
+            let same: Option<u64> = .None
+            for a in 0..asked.len() {
+                if texts[asked[a]] == texts[i] { same = .Some(a) }
+            }
+            if same is .Some(_) {
+                alias.push(same)
+                continue
+            }
+        }
+        let a = asked.len()
+        request.push(" a$a:")
+        request.push(texts[i])
+        for _ in 0..pending[i].closes { request.push("}") }
+        asked.push(i)
+        alias.push(.Some(a))
+    }
+    if asked.is_empty() { return ids }
+    request.push("}")
+    let data = Engine.execute(request)?
+    let got: Vec<str> = []
+    for a in 0..asked.len() {
+        let i = asked[a]
+        let id = aliased_id(data, a, pending[i].path) catch { std.json.Bad { .. } => fail unreadable_response(data) }
+        if !pending[i].volatile { Engine.remember(texts[i], id) }
+        got.push(id)
+    }
+    for i in 0..pending.len() {
+        if alias[i] is .Some(a) { ids[slots[i]] = got[a].clone() }
+    }
+    ids
+}
+
+/// The ID an aliased query of a request selected: the alias stands for the first field.
+priv fn aliased_id(data: str, alias: u64, path: [str]) -> str fails { std.json.Bad } {
+    let c = std.json.Cursor.new(data).field("a$alias")?
+    dig(c, path[1..])?.as_str()?
+}
+
+/// Loads a module into the session, once.
+priv fn serve(t: Target) needs { Engine } fails { Error } {
+    let key = "serve ${t.address} ${t.pin}"
+    if Engine.recall(key) is .Some(_) { return }
+    let q = Query.root().field("serveModule")
+    q.arg("address", t.address)
+    if !t.pin.is_empty() { q.arg("refPin", t.pin) }
+    q.run() catch {
+        Error { message, extensions } => fail Error {
+            message: "load the module ${t.name} from ${t.address}: $message"
+            extensions: extensions.clone()
+        }
+    }
+    Engine.remember(key, "served")
+}
+
+/// The value at `path` in a response, or null where a field on the way has no object.
+priv fn dig(data: std.json.Cursor, path: [str]) -> std.json.Cursor fails { std.json.Bad } {
+    if path.is_empty() || data.kind()? is .Null { return data }
+    dig(data.field(path[0])?, path[1..])?
+}
+
+priv fn unreadable_response(data: str) -> Error { unreadable("the API returned an unreadable response: $data") }

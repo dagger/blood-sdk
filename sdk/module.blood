@@ -1,0 +1,93 @@
+/// The process that runs a module's functions, one call at a time.
+namespace dagger
+
+/// The file the entrypoint reads a call's result from.
+priv const RESULT: str = "/dagger/result.json"
+
+/// The most of an error's message a marker line carries, and an error file.
+priv const MARKER_LIMIT: u64 = 16 * 1024
+priv const FILE_LIMIT: u64 = 512 * 1024
+
+/// A call of one of the module's functions, as the entrypoint passes it.
+pub struct Call {
+    priv type_name: str
+    priv function: str
+    /// The object the function is called on and its arguments, each a JSON object as text.
+    priv state: str
+    priv args: str
+}
+
+/// Reads the call from standard input.
+pub fn Call.read() -> Call needs { std.sys.Stdio } fails { Error } {
+    let input = std.bytes.Bytes.with_capacity(4096)
+    try { while std.sys.Stdio.read_in(mut input)? > 0 {} } catch { std.sys.IoError { .. } => fail error("cannot read the call from standard input") }
+    try {
+        let c = std.json.Cursor.new(input)
+        Call {
+            type_name: c.field("receiverType")?.as_str()?
+            function: c.str_or("fnName", "")?
+            state: c.opt_str("receiverValue")? ?? "{}"
+            args: c.opt_str("fnArgs")? ?? "{}"
+        }
+    } catch { std.json.Bad { .. } => fail error("the call is not valid: ${std.text.from_utf8_lossy(input)}") }
+}
+
+/// Whether this is a call of `function` on `type_name`. The constructor's name is empty.
+pub fn Call.runs(c: Call, type_name: str, function: str) -> bool { c.type_name == type_name && c.function == function }
+
+/// The object the function is called on.
+pub fn Call.receiver<T: Wire>(c: Call) -> T fails { Error } { Wire.decode<T>(std.json.Cursor.new(c.state))? }
+
+/// Whether the call gives an argument a value.
+pub fn Call.has(c: Call, name: str) -> bool {
+    let found = std.json.Cursor.new(c.args).get_field(name) ?? .None
+    if found is .Some(v) { !is_null(v) } else { false }
+}
+
+pub fn Call.argument<T: Wire>(c: Call, name: str) -> T fails { Error } {
+    member<T>(std.json.Cursor.new(c.args), name) catch {
+        Error { message, .. } => fail error("the argument `$name` of ${c.type_name}.${c.function}: $message")
+    }
+}
+
+/// The error of a call the module has no function for.
+pub fn Call.unknown(c: Call) -> Error { error("the module has no function ${c.type_name}.${c.function}: run `dagger generate` after changing its functions") }
+
+/// The member `name` of a JSON object. An absent one is null.
+pub fn member<T: Wire>(c: std.json.Cursor, name: str) -> T fails { Error } {
+    let found = c.get_field(name) catch { std.json.Bad { .. } => fail mismatch(c, "an object") }
+    match found {
+        .Some(v) => Wire.decode<T>(v)?
+        .None => Wire.decode<T>(std.json.Cursor.new("null"))?
+    }
+}
+
+/// Hands the result of the call to the engine.
+pub fn reply(result: Text) needs { Engine, std.sys.Fs } fails { Error } {
+    let text = result.finish()?
+    try {
+        std.sys.Fs.make_dir_all("/dagger")?
+        std.sys.write_text(RESULT, text)?
+    } catch { std.sys.IoError { kind, .. } => fail error("cannot write the result: ${io_text(kind)}") }
+}
+
+/// Hands the error of the call to the engine: in the file the engine names, with the values the
+/// API's error carries, or else on the last line of standard error, which the entrypoint reads.
+pub fn report(e: Error) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let message = if e.message.trim().is_empty() { "the function failed without a message" } else { e.message.clone() }
+    if std.sys.Env.var("DAGGER_FUNCTION_ERROR_PATH") is .Some(path) {
+        let values = if e.extensions.is_empty() || e.extensions.len() > FILE_LIMIT { "{}" } else { e.extensions.clone() }
+        let text = "{\"message\":${std.json.encode(shortened(message, FILE_LIMIT / 8))},\"values\":$values}"
+        if (try std.sys.write_text(path, text)).is_ok() { return }
+    }
+    std.sys.Stdio.eprintln(message)
+    if !e.stderr().is_empty() { std.sys.Stdio.eprintln(e.stderr()) }
+    std.sys.Stdio.eprintln("::dagger-function-error::${std.json.encode(shortened(message, MARKER_LIMIT))}")
+}
+
+priv fn shortened(text: str, limit: u64) -> str {
+    if text.len() <= limit { text.clone() } else { "${text[0..text.floor_char_boundary(limit)]}..." }
+}
+
+/// A failed file, socket or process operation as an error of the call.
+pub fn io_error(path: str, kind: std.sys.IoKind) -> Error { error("$path: ${io_text(kind)}") }

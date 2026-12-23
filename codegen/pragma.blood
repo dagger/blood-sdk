@@ -1,0 +1,48 @@
+/// Comments that configure a declaration, such as `+check` or `+default_path="/"`: a line of a
+/// function's or a parameter's comment that starts with `+`.
+namespace codegen
+
+/// A comment without its pragmas, and the pragmas: each one's key, and its value or empty.
+pub struct Notes { pub text: str, pub pragmas: Vec<(str, str)> }
+
+pub fn read_notes(comment: str) -> Notes {
+    let text: str = ""
+    let pragmas: Vec<(str, str)> = []
+    for line in comment.lines() {
+        let t = line.trim()
+        if t.starts_with("+") && t.len() > 1 {
+            let body = t[1..].clone()
+            let at = body.find("=") ?? body.len()
+            let value = if at < body.len() { body[at + 1..].trim() } else { "" }
+            // `defaultPath` and `default_path` are one key.
+            pragmas.push((snake(body[0..at].trim()), value))
+        } else {
+            text.push(line)
+            text.push("\n")
+        }
+    }
+    Notes { text: text.trim(), pragmas }
+}
+
+pub fn Notes.has(n: Notes, key: str) -> bool {
+    for p in n.pragmas {
+        if p.0 == key { return true }
+    }
+    false
+}
+
+/// The value of a pragma as text: `"/"` and `/` are both `/`.
+pub fn Notes.value(n: Notes, key: str) -> str {
+    for p in n.pragmas {
+        if p.0 == key { return std.json.decode<str>(p.1) ?? p.1.clone() }
+    }
+    ""
+}
+
+/// The value of a pragma as a list: `["a", "b"]`, or one value.
+pub fn Notes.list(n: Notes, key: str) -> Vec<str> {
+    for p in n.pragmas {
+        if p.0 == key { return std.json.decode<Vec<str>>(p.1) ?? [n.value(key)] }
+    }
+    []
+}

@@ -1,0 +1,70 @@
+/// Text that holds the IDs of objects, which are known only once the objects' own queries have
+/// run: the text of a query, and the result of a module's function.
+namespace dagger
+
+/// Known text, then the ID of an object, if any.
+priv struct Piece {
+    text: str
+    object: Option<Query>
+}
+
+/// Text in the making. Everything that writes to it is pure: its IDs are asked for once, all
+/// together, when it is finished.
+pub struct Text { priv pieces: Vec<Piece> }
+
+pub fn Text.new() -> Text { Text { pieces: [] } }
+
+/// Appends text as it is.
+pub fn Text.push(mut t: Text, text: str) {
+    let n = t.pieces.len()
+    if n > 0 && t.pieces[n - 1].object is .None {
+        t.pieces[n - 1].text.push(text)
+        return
+    }
+    t.pieces.push(Piece { text: text.clone(), object: .None })
+}
+
+/// Appends text as a JSON string, which GraphQL reads too.
+pub fn Text.push_json(mut t: Text, text: str) { t.push(std.json.encode(text)) }
+
+/// Appends the ID of the object `query` is for, as a JSON string.
+pub fn Text.push_id(mut t: Text, query: Query) {
+    if !query.loaded.is_empty() {
+        t.push_json(query.loaded)
+        return
+    }
+    t.push("")
+    let n = t.pieces.len()
+    t.pieces[n - 1].object = .Some(query.clone())
+}
+
+/// The finished text.
+pub fn Text.finish(t: Text) -> str needs { Engine } fails { Error } {
+    let texts = finish_all([t.clone()])?
+    texts[0].clone()
+}
+
+/// The finished form of each text, their IDs asked for in one request.
+priv fn finish_all(texts: [Text]) -> Vec<str> needs { Engine } fails { Error } {
+    let objects: Vec<Query> = []
+    for t in texts {
+        for p in t.pieces {
+            if p.object is .Some(query) { objects.push(query.clone()) }
+        }
+    }
+    let ids = if objects.is_empty() { Vec.new<str>() } else { resolve(objects)? }
+    let next: u64 = 0
+    let done: Vec<str> = []
+    for t in texts {
+        let out: str = ""
+        for p in t.pieces {
+            out.push(p.text)
+            if p.object is .Some(_) {
+                out.push(std.json.encode(ids[next]))
+                next += 1
+            }
+        }
+        done.push(out)
+    }
+    done
+}

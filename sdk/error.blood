@@ -1,0 +1,38 @@
+namespace dagger
+
+/// What a call to the Dagger API failed with.
+///
+/// `message` is the engine's own text. `extensions` is the first GraphQL error's `extensions`
+/// object as JSON text, or empty: a failed exec carries its exit code and output there, which
+/// [[Error.exit_code]], [[Error.stdout]] and [[Error.stderr]] read.
+pub struct Error {
+    pub message: str
+    pub extensions: str = ""
+}
+
+impl std.Show for Error {
+    fn show(e: Self, mut out: str) { out.push(e.message) }
+}
+
+/// An error of the module's own, for a function to fail with: `fail dagger.error("no Dockerfile")`.
+pub fn error(message: str) -> Error { Error { message: message.clone() } }
+
+/// The exit code of the exec that failed, if an exec did.
+pub fn Error.exit_code(e: Error) -> Option<i64> {
+    if e.extensions.is_empty() { return .None }
+    try { std.json.Cursor.new(e.extensions).opt_i64("exitCode")? } catch { std.json.Bad { .. } => .None }
+}
+
+/// What the exec that failed wrote to its standard output, or empty.
+pub fn Error.stdout(e: Error) -> str { extension_text(e, "stdout") }
+
+/// What the exec that failed wrote to its standard error, or empty.
+pub fn Error.stderr(e: Error) -> str { extension_text(e, "stderr") }
+
+priv fn extension_text(e: Error, key: str) -> str {
+    if e.extensions.is_empty() { return "" }
+    try { std.json.Cursor.new(e.extensions).str_or(key, "")? } catch { std.json.Bad { .. } => "" }
+}
+
+/// The error of an API response this client could not read.
+priv fn unreadable(what: str) -> Error { Error { message: "dagger: $what" } }

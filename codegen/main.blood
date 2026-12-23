@@ -1,0 +1,90 @@
+namespace codegen
+
+priv const USAGE: str = """
+    usage: codegen core SCHEMA OUT_BLOOD OUT_TYPES
+           codegen template NAME OBJECT TEMPLATE OUT
+           codegen module|clients NAME SOURCE CORE_TYPES OUT [CLIENT ADDRESS PIN SCHEMA]...
+    """
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            run(std.os.args())?
+            0
+        } catch {
+            Refused { message } => { std.sys.Stdio.eprintln(message); 1 }
+            std.sys.IoError { path, .. } => { std.sys.Stdio.eprintln("cannot read or write $path"); 1 }
+            std.Malformed { .. } => { std.sys.Stdio.eprintln("a file is not UTF-8"); 1 }
+        }
+    }
+}
+
+priv fn run(args: Vec<str>) needs { std.sys.Fs } fails { Refused, std.sys.IoError, std.Malformed } {
+    if args.len() == 4 && args[0] == "core" {
+        let schema = Schema.parse(std.sys.Fs.read_text(args[1])?)?
+        std.sys.write_text(args[3], schema.kinds())?
+        std.sys.write_text(args[2], core(move schema)?)?
+    } else if args.len() == 5 && args[0] == "template" {
+        write_template(args[1], args[2], args[3], args[4])?
+    } else if args.len() >= 5 && args.len() % 4 == 1 && (args[0] == "module" || args[0] == "clients") {
+        write_scope(args)?
+    } else {
+        fail refused(USAGE.trim())
+    }
+}
+
+/// Writes the files of a new module. The template keeps the names of dotfiles without the dot.
+priv fn write_template(name: str, object: str, from: str, out: str) needs { std.sys.Fs } fails { Refused, std.sys.IoError, std.Malformed } {
+    let ns = namespace_of(name)
+    if !std.text.is_ascii_lower(ns.byte(0)) { fail refused("the module name $name gives no Blood namespace: start it with a letter that is no keyword") }
+    for e in std.sys.Fs.list(from)? {
+        let text = std.sys.Fs.read_text("$from/${e.name}")?.replace("{{namespace}}", ns).replace("{{object}}", object)
+        std.sys.write_text("$out/${if e.name.starts_with("git") { "." } else { "" }}${e.name}", text)?
+    }
+}
+
+/// Writes a scope's clients, and for a module its dispatcher and its entrypoint's types.
+priv fn write_scope(args: Vec<str>) needs { std.sys.Fs } fails { Refused, std.sys.IoError, std.Malformed } {
+    let name = args[1]
+    let out = args[4]
+    let clients: Vec<(str, Schema)> = []
+    std.sys.Fs.make_dir_all("$out/dagger/entrypoint")?
+    std.sys.Fs.make_dir_all("$out/dagger/clients")?
+    let i: u64 = 5
+    while i < args.len() {
+        let schema = Schema.parse(std.sys.Fs.read_text(args[i + 3])?)?
+        std.sys.write_text("$out/dagger/clients/${namespace_of(args[i])}.gen.blood", module_client(schema.clone(), args[i], args[i + 1], args[i + 2])?)?
+        clients.push((args[i].clone(), move schema))
+        i += 4
+    }
+    if args[0] == "clients" { return }
+
+    let manifest = std.sys.Fs.read_text("${args[2]}/package.blood")?
+    if !manifest.contains("\"dagger\"") { fail refused("package.blood does not depend on the generated SDK: add Dep { name: \"dagger\" } to its deps") }
+    let source = Source { structs: [], enums: [], functions: [], shows: [] }
+    read_tree(mut source, args[2], "")?
+    let core = Schema.parse(std.sys.Fs.read_text(args[3])?)?
+    let m = Module.find(name, move source, move core, move clients)?
+    std.sys.write_text("$out/dagger.gen.blood", m.dispatcher()?)?
+    std.sys.write_text("$out/dagger/entrypoint/types.dang", m.types()?)?
+    std.sys.write_text("$out/dagger/entrypoint/warm.txt", m.stand_in())?
+    std.sys.write_text("$out/entry", m.entry())?
+}
+
+/// Reads the module's own files: not its tests, what generation writes, or another package's.
+priv fn read_tree(mut s: Source, root: str, dir: str) needs { std.sys.Fs } fails { Refused, std.sys.IoError, std.Malformed } {
+    let entries = std.sys.Fs.list(if dir.is_empty() { root.clone() } else { "$root/$dir" })?
+    entries.sort_by { a, b => a.name.cmp(b.name) }
+    for e in entries {
+        let path = if dir.is_empty() { e.name.clone() } else { "$dir/${e.name}" }
+        if e.name.starts_with(".") { continue }
+        if e.kind is .Dir {
+            if path == "dagger" || std.sys.Fs.exists("$root/$path/package.blood")? { continue }
+            read_tree(mut s, root, path)?
+            continue
+        }
+        if !e.name.ends_with(".blood") || e.name.ends_with("_tests.blood") || e.name.ends_with(".gen.blood") { continue }
+        if e.name == "package.blood" || e.name == "workspace.blood" { continue }
+        read_source(mut s, path, std.sys.Fs.read_text("$root/$path")?)?
+    }
+}

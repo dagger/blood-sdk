@@ -1,0 +1,76 @@
+/// The connection to the Dagger engine.
+namespace dagger
+
+/// The Dagger API. A function that runs a pipeline declares `needs { dagger.Engine }`.
+///
+/// The module's process provides [[Engine.Live]]. A test provides [[Engine.Stub]], which answers
+/// without an engine.
+pub shareable service Engine {
+    /// Runs one GraphQL document and returns its `data` as JSON text.
+    fn execute(document: str) -> str fails { Error };
+    /// What [[remember]] was given for `key` in this session.
+    fn recall(_key: str) -> Option<str> { .None }
+    fn remember(_key: str, _value: str) { }
+}
+
+/// Where the engine listens, and the token it takes.
+pub struct Session {
+    pub port: u16
+    pub token: str
+    /// The span the calls of this process belong to, as W3C trace context.
+    pub traceparent: str = ""
+}
+
+/// The session the engine gives each process it runs.
+pub fn Session.from_env() -> Session needs { std.sys.Env } fails { Error } {
+    let port = std.sys.Env.var("DAGGER_SESSION_PORT") ?? fail error("no Dagger session: DAGGER_SESSION_PORT is not set")
+    let token = std.sys.Env.var("DAGGER_SESSION_TOKEN") ?? fail error("no Dagger session: DAGGER_SESSION_TOKEN is not set")
+    let number = std.num.parse_u64(port) ?? 0
+    if number == 0 || number > 65535 { fail error("DAGGER_SESSION_PORT is not a port: $port") }
+    Session { port: number.to_u16(), token, traceparent: std.sys.Env.var("TRACEPARENT") ?? "" }
+}
+
+/// The engine of a session.
+pub layer Engine.Live(move session: Session): Engine needs { std.sys.Net } {
+    let known: Shared<Mutex<Map<str, str>>> = Shared.new_mutex<Map<str, str>>(Map.new())
+
+    fn execute(document: str) -> str fails { Error } {
+        let body = std.bytes.Bytes.with_capacity(document.len() + 16)
+        body.push_str("{\"query\":")
+        std.json.push_str(mut body, document)
+        body.push_str("}")
+        let reply = post(session, body)?
+        read_response(reply)?
+    }
+
+    fn recall(key: str) -> Option<str> { Shared.with_mutex(known) { m => m.lookup(key) } }
+
+    fn remember(key: str, value: str) {
+        Shared.with_mutex(known) { mut m => m.insert(key.clone(), value.clone()) }
+    }
+}
+
+/// An engine for tests: answers every document with `data`, JSON text.
+pub layer Engine.Stub(move data: str): Engine {
+    fn execute(_document: str) -> str fails { Error } { data.clone() }
+}
+
+/// The `data` of a GraphQL response, or its first error.
+priv fn read_response(reply: std.bytes.Bytes) -> str fails { Error } {
+    try {
+        let c = std.json.Cursor.new(reply)
+        if c.get_field("errors")? is .Some(errors) {
+            let list = errors
+            if !(list.kind()? is .Null) {
+                if list.next_elem()? is .Some(first) {
+                    let extensions = if first.get_field("extensions")? is .Some(x) { std.text.from_utf8_lossy(x.raw()?) } else { "" }
+                    fail Error { message: first.str_or("message", "the API failed without a message")?, extensions }
+                }
+            }
+        }
+        std.text.from_utf8_lossy(c.field("data")?.raw()?)
+    } catch {
+        std.json.Bad { .. } => fail unreadable("the engine sent an unreadable response: ${std.text.from_utf8_lossy(reply)}")
+        e => fail e
+    }
+}

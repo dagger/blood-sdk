@@ -1,0 +1,6 @@
+/// The generator of the Blood SDK: API clients from schemas, and a module's dispatcher and
+/// entrypoint from its source.
+Package {
+    name: "codegen"
+    entry: "codegen.main"
+}
