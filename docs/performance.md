@@ -84,10 +84,10 @@ Modules build on `ghcr.io/dagger/blood`, which `.dagger/modules/toolchain-image`
 | Install the SDK, create a module and call it | 94 s (68–144) | 46 s (41–168) |
 | On disk | 1.18 GB | 0.58 GB |
 
-The network makes most of the spread, and a slow pull of another image all of the 168 s.
+The spread is wide because the times are mostly downloads. In the round of 168 s, the image was there as usual and the first call took 117 s instead of about 12; we didn't find out why.
 
 - **What is in it** comes from a trace of the files Blood opens. Clang runs only to say how to link, and for packages with C code: Blood generates code with LLVM's library, and links with LLD. Debian's packages bring sanitizers, C++, Perl and more.
-- **Compression.** 238 MB to download, a third of it Blood's proofs, which don't compress. zstd made the image 9% smaller and no quicker to unpack, and Debian's layer would no longer be the one the runtime image has.
+- **Compression.** 238 MB to download, 44 MB of it one file of Blood's proofs that doesn't compress. zstd made the image 9% smaller and no quicker to unpack, and Debian's layer would no longer be the one the runtime image has.
 
 ## What is left
 
