@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Runs the SDK as a user does, through the dagger CLI, in a workspace it makes, and writes what
+it saw to e2e/report.md. It needs the dagger CLI, git, an engine and the network, and no Blood.
+
+usage: e2e/run.py [--keep]    TMPDIR chooses where the workspace goes; --keep leaves it there.
+"""
+import datetime, os, pathlib, re, shutil, subprocess, sys, tempfile, time
+
+SDK = pathlib.Path(__file__).resolve().parent.parent
+FIXTURES = SDK / "e2e/fixtures"
+HELLO = "github.com/shykes/daggerverse/hello@v0.3.0"
+HUMANIZE = 'Dep { name: "humanize", source: .Git { url: "https://github.com/infinitytmbots/humanize.blood.git", tag: "v0.1.0" }, caps: [] }'
+rows, failed = [], []
+
+
+def dagger(*args, cwd=None, env=None):
+    started = time.time()
+    r = subprocess.run(["dagger", *args], cwd=cwd or ws, env={**os.environ, "NO_COLOR": "1", **(env or {})},
+                       stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    r.seconds, r.text = time.time() - started, r.stdout + r.stderr
+    return r
+
+
+def check(what, run, want="", code=0, exact=False):
+    """A command, the text its output must have, and its exit status: a number, or a set."""
+    out = run.stdout.strip() if exact else run.text
+    ok = run.returncode in (code if isinstance(code, set) else {code}) and (out == want if exact else want in out)
+    rows.append((ok, what, want.replace("\n", " ⏎ ")[:90], run.seconds))
+    print(f"{'ok  ' if ok else 'FAIL'} {run.seconds:6.2f}s  {what}", flush=True)
+    if not ok:
+        failed.append(what)
+        print(f"     want {code} {want!r}\n     got  {run.returncode} {run.text[-1500:]}")
+
+
+def call(module, *args, **kw):
+    return dagger("--progress=report", "api", "call", module, *args, **kw)
+
+
+def processes(run):
+    """How many processes the engine ran for a command, rather than finding their results."""
+    return len(re.findall(r"exec\.processRun DONE", run.text))
+
+
+ws = pathlib.Path(tempfile.mkdtemp(prefix="blood-sdk-e2e-"))
+mods = ws / ".dagger/modules"
+subprocess.run(["git", "init", "-q", ws], check=True)
+shutil.copytree(SDK, ws / "blood-sdk", symlinks=True, ignore=shutil.ignore_patterns(".git", ".blood", "e2e"))
+
+# ── Install the SDK and create a module ──────────────────────────────────────────────────────
+check("install the SDK by path", dagger("module", "install", "./blood-sdk"), "Installed module")
+check("create a module", dagger("module", "init", "blood", "--name", "ci-tools", "-y"), "Automatically installed")
+check("list its functions", dagger("api", "functions", "ci-tools"), "Finds the lines of the source that match a pattern.")
+check("call a function that returns a container", call("ci-tools", "container", "with-exec", "--args=pwd", "stdout"), "/src", exact=True)
+check("give the constructor an argument", call("ci-tools", "--base-image=alpine:3.21", "base-image"), "alpine:3.21", exact=True)
+check("run a pipeline on the workspace", call("ci-tools", "grep", "--pattern=^name = .blood-sdk"), 'name = "blood-sdk"')
+
+# ── Third-party modules and packages ─────────────────────────────────────────────────────────
+ci = mods / "ci-tools"
+check("add a Dagger module from the Daggerverse", dagger("module", "client", "add", HELLO, "-y", cwd=ci))
+with open(ci / "main.blood", "a") as f:
+    f.write((FIXTURES / "greet/append.blood").read_text())
+manifest = (ci / "package.blood").read_text()
+(ci / "package.blood").write_text(manifest.replace('Dep { name: "dagger" }\n', f'Dep {{ name: "dagger" }}\n        {HUMANIZE}\n'))
+check("add a Blood package from GitHub", dagger("generate", "-y"))
+rows.append(("LockedDep" in (ci / "package.lock").read_text(), "package.lock pins the package", "LockedDep", 0.0))
+check("one function uses both", call("ci-tools", "greet"), "HELLO, BLOOD!!!!!! (18 KB)", exact=True)
+
+# ── Values, errors and state ─────────────────────────────────────────────────────────────────
+check("create an empty module", dagger("module", "init", "blood", "--name", "types-test", "--template=empty", "-y"))
+types = mods / "types-test/main.blood"
+types.write_text((FIXTURES / "types/main.blood").read_text())
+check("generate it", dagger("generate", "-y", "dag://#WorkspaceSDK.generate"))
+T = "types-test"
+for what, args, want in [
+    ("defaults and optional arguments", ["hello", "--name", "Bob"], 'hi "you", Bob quiet -1 3 a+b'),
+    ("given optional arguments", ["hello", "--name", "Bob", "--maybe", "5", "--level", "4"], 'hi "you", Bob quiet 5 4 a+b'),
+    ("constructor arguments", ["--greeting", "yo", "--volume", "LOUD", "hello", "--name", "Bob"], "yo, Bob LOUD -1 3 a+b"),
+    ("an enum field", ["volume"], "QUIET"),
+    ("an object as a result, with its state", ["louder", "--by=LOUD", "--all-of=QUIET,LOUD", "hello", "--name", "x"], 'hi "you", x LOUD -1 3 n2'),
+    ("a list of objects", ["people", "--names=a,b", "name"], "a\nb"),
+    ("a function of each object, and hidden state", ["people", "--names=a,b", "shout", "--times", "3"], "a x 3 7\nb x 3 7"),
+    ("integers and floats", ["add", "--a", "2", "--b", "1.5"], "3.5"),
+    ("a boolean set to false", ["add", "--a", "2", "--b", "1.5", "--c=false"], "0"),
+    ("a container as a result", ["container-echo", "--string-arg", "hey", "stdout"], 'hey hi "you"'),
+    ("an object that is there", ["maybe-file", "--there", "contents"], "contents of a"),
+    ("an object that isn't", ["maybe-file"], "null"),
+    ("a list of files", ["files", "contents"], "x0\nx1\nx2"),
+    ("directories and a platform as arguments", ["read-all", "--dirs=./blood-sdk/templates", "--platform", "linux/arm64"], "default/,empty/\nlinux/arm64"),
+    ("text that looks like code", ["last"], 'hi "you"}{ z}} " {{'),
+    ("two pipelines at once", ["both"], "one two"),
+    ("the exit code of a failed exec, caught", ["exit-code"], "7"),
+]:
+    check(what, call(T, *args), want, exact=True)
+check("a secret as an argument", call(T, "read-all", "--dirs=./blood-sdk/templates", "--secret", "env://E2E_SECRET", env={"E2E_SECRET": "hunter2"}), "secret of 7")
+check("a service bound to a container", call(T, "fetch"), "Welcome to nginx!")
+check("a directory argument with default_path and ignore", call(T, "grep-dir", "--pattern", "^name = .blood-sdk"), 'name = "blood-sdk"')
+check("an error type of the module's", call(T, "hello", "--name", "Bob", "--level", "11"), "TooLoud { level: 11 }", code=1)
+check("an error the module makes", call(T, "fail-own"), 'no "Dockerfile" here', code=1)
+check("a failed exec keeps its exit code and output", call(T, "fail-exec"), "oh no", code=7)
+check("a crash says where", call(T, "crash"), "bounds_check", code={1, 101})
+a, b = call(T, "random"), call(T, "random")
+rows.append((a.stdout != b.stdout, "+cache=never runs on every call", "", a.seconds + b.seconds))
+
+# ── Checks and generators ────────────────────────────────────────────────────────────────────
+check("a check passes", dagger("check", "dag://#TypesTest.passes"), "1 passed")
+check("a generator's file is missing", dagger("check", "dag://#TypesTest.stamp.stale"), "generated files are not up to date", code=1)
+check("the generator writes it", dagger("generate", "-y", "dag://#TypesTest.stamp"))
+rows.append(((ws / "stamp.txt").read_text() == "stamped\n", "the file is there", "stamped", 0.0))
+check("what the SDK generated is up to date", dagger("check", "dag://#WorkspaceSDK.generate.stale"), "passed")
+
+# ── A Blood module that uses another ─────────────────────────────────────────────────────────
+check("create a caller", dagger("module", "init", "blood", "--name", "caller", "-y"))
+check("add the local module to it", dagger("module", "client", "add", "../types-test", "-y", cwd=mods / "caller"))
+with open(mods / "caller/main.blood", "a") as f:
+    f.write("\n" + (FIXTURES / "caller/append.blood").read_text())
+check("generate it", dagger("generate", "-y", "dag://#WorkspaceSDK.generate"))
+check("objects, enums and lists cross modules", call("caller", "relay", "--name", "Joe"), "ahoy, Joe LOUD -1 5 a+b / ann x 2 7, ben x 2 7 / QUIET / x1 / ./x:beta", exact=True)
+
+# ── What an edit costs ───────────────────────────────────────────────────────────────────────
+trace = ["-vvv", "--debug", "--progress=plain", "api", "call", T, "volume"]
+dagger(*trace)
+(mods / "types-test/README.md").write_text("notes\n")
+readme = dagger(*trace)
+types.write_text(types.read_text().replace("oh no", "oh dear"))
+edit = dagger(*trace)
+rows.append((edit.returncode == readme.returncode == 0 and processes(edit) == processes(readme) + 1, "an edit builds the module, and one of another file does not", f"{processes(edit)} and {processes(readme)} processes", edit.seconds))
+check("an edited body runs without generating", call(T, "fail-exec"), "oh dear", code=7)
+good = types.read_text()
+types.write_text(good.replace("add(m: TypesTest, a: i64", "add(m: TypesTest, a: str"))
+check("a changed signature asks for generating", call(T, "volume"), "run dagger generate after changing them", code=1)
+
+# ── What generation refuses ──────────────────────────────────────────────────────────────────
+for what, old, new, want in [
+    ("a check that returns a value", "/// Runs a container.", "/// +check", "a check returns nothing and fails when it finds a problem"),
+    ("a type the API has not", "at: i64 = 9", "at: u64 = 9", "which the API cannot carry: use i64"),
+    ("an unknown pragma", "/// Runs a container.", "/// +chekc", "`+chekc` is no pragma of a function"),
+    ("an unknown API type", "-> dagger.Service", "-> dagger.Servant", "no type of the Dagger API"),
+    ("no main object", "pub struct TypesTest {", "pub struct Tests {", "no struct for the main object of the module types-test"),
+]:
+    types.write_text(good.replace(old, new))
+    check("refuse " + what, dagger("generate", "-y", "dag://#WorkspaceSDK.generate"), want, code=1)
+types.write_text(good)
+
+# ── A program that is no module ──────────────────────────────────────────────────────────────
+app = ws / "tools/app"
+shutil.copytree(FIXTURES / "plain", app)
+check("add a client to a plain program", dagger("module", "client", "add", HELLO, "-y", cwd=app))
+tools = ["blood-sdk", "toolchain", "with-directory", "--path=/src", "--source=tools/app", "with-exec"]
+check("test it without an engine", call(*tools, "--args=blood,test", "combined-output"), "passed=1")
+check("run it", call(*tools, "--args=blood,run", "stdout"), "hello, plain!")
+
+passed = sum(1 for r in rows if r[0])
+version = dagger("version").stdout.split()[1]
+report = [f"# End-to-end report\n\n{passed} of {len(rows)} passed on {datetime.date.today()}, with Dagger {version} and Blood 0.0.19.",
+          "Run `e2e/run.py` to repeat it. The times are of whole CLI commands on one machine.\n",
+          "| | What | Expected output | Time |", "|---|---|---|---|"]
+report += [f"| {'✔' if ok else '✘'} | {what} | {'`' + want.replace('|', chr(92) + '|') + '`' if want else ''} | {f'{s:.1f}s' if s else ''} |" for ok, what, want, s in rows]
+(SDK / "e2e/report.md").write_text("\n".join(report) + "\n")
+print(f"\n{passed} of {len(rows)} passed; see e2e/report.md")
+if "--keep" in sys.argv:
+    print("workspace:", ws)
+else:
+    shutil.rmtree(ws, ignore_errors=True)
+sys.exit(0 if passed == len(rows) else 1)

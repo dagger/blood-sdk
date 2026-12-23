@@ -1,0 +1,9 @@
+
+/// Greets with a Dagger module from the Daggerverse, and says how big the greeting is with a
+/// Blood package from GitHub.
+pub fn CiTools.greet(m: CiTools, name: str = "Blood") -> str needs { dagger.Engine } fails { dagger.Error } {
+    let _ = m
+    let hello = dagger.hello.new().hello(name: name.clone(), shout: .Some(true))?
+    let size = dagger.directory().with_new_file("hello.txt", hello).file("hello.txt").size()?
+    "$hello (${humanize.bytes(size.to_u64() * 1000)})"
+}

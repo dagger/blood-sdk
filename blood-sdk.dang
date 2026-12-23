@@ -13,6 +13,13 @@ type BloodSdk {
   pub release: Boolean! = false
 
   """
+  A container with the Blood toolchain that modules build with, to use Blood without installing it: to test a package, or to add one to a module.
+  """
+  pub toolchain: Container! {
+    BloodToolchain().container
+  }
+
+  """
   The Dagger version of what generation writes: the library's core API, and the view of a module's clients.
   """
   let targetVersion: String! = "v1.0.0"

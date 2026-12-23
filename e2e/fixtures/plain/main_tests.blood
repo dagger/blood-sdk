@@ -1,0 +1,7 @@
+namespace app
+
+test "greeting returns what the module says" {
+    provide { dagger.Engine.Stub("{\"hello\":{\"hello\":\"hi, stub\"}}") } {
+        assert greeting("x")? == "hi, stub"
+    }
+}

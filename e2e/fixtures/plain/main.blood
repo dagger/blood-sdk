@@ -1,0 +1,17 @@
+/// A plain Blood program that calls Dagger modules.
+namespace app
+
+pub fn greeting(name: str) -> str needs { dagger.Engine } fails { dagger.Error } { dagger.hello.new().hello(name: name.clone())? }
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            let session = dagger.Session.from_env()?
+            provide { dagger.Engine.Live(move session) } { std.sys.Stdio.write_out("${greeting("plain")?}\n")? }
+            0
+        } catch {
+            dagger.Error { message, .. } => { std.sys.Stdio.eprintln(message); 1 }
+            std.sys.IoError { .. } => 2
+        }
+    }
+}
