@@ -142,7 +142,7 @@ In the scope's `settings` in `dagger.toml`, or as options of `dagger module init
 - Interfaces and collections of the module's own aren't supported. Neither are calls of a module to its own API.
 - Integers are `i64`. A parameter with a default comes after those without, as in all of Blood.
 - On Linux arm64, the toolchain is tested under emulation, and the SDK isn't tested on an arm64 engine.
-- A trait with a method named `decode` or `show` makes Blood 0.0.19 check much of its standard library again in every cold build. See [docs/performance.md](docs/performance.md).
+- A trait of yours with a method that has a common name, such as `get`, `len`, `read` or `decode`, makes Blood check much of its standard library again in every cold build. See [docs/performance.md](docs/performance.md).
 
 ## Working on the SDK
 

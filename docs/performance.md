@@ -63,17 +63,18 @@ From an engine with nothing cached to the first result (install, init, first cal
 - **Splitting the core API** into a file and batch per type: no change. Blood compiles only what a program reaches, so the 1,100 functions a module doesn't call are nearly free.
 - **Overlapping the toolchain's downloads:** slower, 29–36 s against 29–31 s. Unpacking Clang takes the time.
 
-## The methods named decode and show
+## Trait methods with common names
 
-Blood ships proofs of its standard library, so that a program doesn't check it again. With Blood 0.0.19, and 0.0.20, a program that declares a trait with a method named `decode` or `show` loses them:
+Blood ships proofs of its standard library, so that a program doesn't check it again. A program loses them all when it declares a trait with a method whose name std looks up too, whether or not the trait is used:
 
 ```blood
 pub trait Wire { fn decode(c: str) -> Self }   // checks 1,220 definitions of std
-pub trait Wire { fn show(c: str) -> Self }     // the same
 pub trait Wire { fn dekode(c: str) -> Self }   // checks 1
 ```
 
-The rest of the declaration doesn't matter. The likely reason is that traits of std have methods with these names, but `encode` and `parse` don't do it, and we didn't look for the cause in the compiler. The SDK's trait has `from_wire` and `to_wire`. `blood --self-profile build --dev` shows the count, as "checks" in its "query wave" line.
+`cmp`, `decode`, `eq`, `get`, `hash`, `len`, `next`, `push`, `read`, `show` and `write` do it, and `encode` and `parse` don't. Functions, methods of a type and operations of a service can have any name. The SDK's trait has `from_wire` and `to_wire`. `blood --self-profile build --dev` shows the count, as "checks" in its "query wave" line.
+
+It is so in Blood 0.0.19 and 0.0.20, and reported as [anomalyco/blood#2611](https://github.com/anomalyco/blood/issues/2611) and [#2637](https://github.com/anomalyco/blood/issues/2637), which has the cause.
 
 ## The toolchain image
 
