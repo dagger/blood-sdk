@@ -20,7 +20,26 @@ type BloodModuleBuild {
     ["blood", "build", if (release) { "--release" } else { "--dev" }, entry, "-o"]
   }
 
-  let manifests: [String!]! = ["package.blood", "workspace.blood", "package.lock", "dagger/package.blood"]
+  """
+  Files of the source, each keyed by its content. The source itself is keyed by the whole module, so an exec that mounts a part of it would run again for an edit anywhere in it.
+  """
+  let files(paths: [String!]!): Directory! {
+    paths.reduce(directory) { found, path =>
+      found.withFile(path, source.file(path).sync(keyByContent: true))
+    }
+  }
+
+  """
+  The module's Blood files, but for its tests.
+  """
+  let paths: [String!]! {
+    source.glob("**/*.blood").filter { path => path.hasPrefix(".blood/") == false and path.hasSuffix("_tests.blood") == false }
+  }
+
+  let manifests: [String!]! {
+    let lock = if (source.exists("package.lock")) { ["package.lock"] } else { [] :: [String!]! }
+    paths.filter { path => path == "workspace.blood" or path == "package.blood" or path.hasSuffix("/package.blood") } + lock
+  }
 
   """
   The packages package.lock pins, fetched by its contents alone.
@@ -28,7 +47,7 @@ type BloodModuleBuild {
   let packages: Directory! {
     BloodToolchain().container
       .withWorkdir("/src")
-      .withDirectory("/src", source.filter(include: manifests))
+      .withDirectory("/src", files(manifests))
       .withExec(["blood", "pkg", "fetch"], disableDaggerInDagger: true)
       .directory("/root/.cache/blood/pkgs")
   }
@@ -44,7 +63,7 @@ type BloodModuleBuild {
       base
     }
     fetched
-      .withDirectory("/src", source.filter(include: manifests + ["dagger/**/*.blood"]))
+      .withDirectory("/src", files((manifests + paths.filter { path => path.hasPrefix("dagger/") }).uniq))
       .withNewFile("/src/dagger.gen.blood", source.file("dagger/entrypoint/warm.txt").contents)
       .withExec(build + ["/tmp/warm"], disableDaggerInDagger: true)
   }
@@ -54,7 +73,7 @@ type BloodModuleBuild {
   """
   pub binary: File! {
     warm
-      .withDirectory("/src", source.filter(include: ["**/*.blood"], exclude: ["dagger", "**/*_tests.blood"]))
+      .withDirectory("/src", files(paths.filter { path => path.hasPrefix("dagger/") == false }))
       .withExec(build + ["/out/module"], disableDaggerInDagger: true)
       .file("/out/module")
   }
